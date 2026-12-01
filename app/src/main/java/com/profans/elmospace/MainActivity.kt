@@ -2192,6 +2192,54 @@ class MainActivity : ComponentActivity() {
                     .vel-modal img, .vel-modal .vel-img, .vel-img {
                         filter: none !important;
                     }
+                    .sign-in-panel.is-mobile, .sign-in-panel .sign-panel-sheet {
+                        background-color: #101214 !important;
+                        color: #f3f1ed !important;
+                    }
+                    .sign-in-panel .sign-panel-sheet {
+                        background-blend-mode: normal, multiply !important;
+                    }
+                    .sign-in-panel .sign-panel-body,
+                    .sign-in-panel .sign-limited,
+                    .sign-in-panel .sign-panel-placeholder .sign-panel-load-status,
+                    .sign-dialog, .sign-share-popup .sign-share-copy {
+                        background-color: #1a1d20 !important;
+                        color: #f3f1ed !important;
+                    }
+                    .sign-dialog, .sign-dialog::before {
+                        background-image: none !important;
+                        border-image: none !important;
+                    }
+                    .sign-dialog-popup.van-popup {
+                        background-color: transparent !important;
+                    }
+                    .sign-in-panel .sign-month-heading, .sign-dialog .sign-recommendations a {
+                        border-color: rgba(255,255,255,.16) !important;
+                    }
+                    .sign-in-panel .sign-limited-rewards > button.sign-reward,
+                    .sign-in-panel .sign-month-rewards > button.sign-reward,
+                    .sign-dialog .sign-recommendations a:not(.sign-more-link),
+                    .sign-in-panel .sign-panel-placeholder .sign-placeholder-bar,
+                    .sign-in-panel .sign-panel-placeholder .sign-placeholder-block {
+                        background-color: #292e33 !important;
+                    }
+                    .sign-in-panel .sign-reward.is-current {
+                        box-shadow: inset 0 0 0 2px $accentHex !important;
+                    }
+                    .sign-in-panel .sign-activity-time, .sign-dialog .sign-dialog-caption,
+                    .sign-dialog td, .sign-dialog .sign-recommendation-meta {
+                        color: #bbbebf !important;
+                    }
+                    .sign-in-panel .sign-month-heading strong, .sign-dialog strong,
+                    .sign-dialog .sign-score button, .sign-dialog .sign-more-link {
+                        color: $accentHex !important;
+                    }
+                    .sign-dialog .sign-score button {
+                        background-color: #292e33 !important;
+                    }
+                    .sign-dialog .sign-feedback {
+                        color: #ffab90 !important;
+                    }
                 `;
                 if (!existing) document.head.appendChild(style);
                 if (style.parentNode === document.head) document.head.appendChild(style);

@@ -7,9 +7,8 @@ object WebConstants {
     const val HOME_URL = "https://gf2-bbs.exiliumgf.com/m/"
     const val HOME_URL_PREFIX = "https://gf2-bbs.exiliumgf.com/m"
     const val RELEASE_URL = "https://gf2-bbs.exiliumgf.com/m/release"
-    const val SIGN_STATUS_URL =
-        "$API_ORIGIN/community/task/get_current_sign_in_status"
-    const val SIGN_IN_URL = "$API_ORIGIN/community/task/sign_in"
+    const val SIGN_STATUS_URL = "$API_ORIGIN/community/task/sign_in_record"
+    const val SIGN_IN_URL = "$API_ORIGIN/community/task/common_sign_in"
     const val MEMBER_INFO_URL = "$API_ORIGIN/community/member/info"
     const val EXCHANGE_LIST_URL = "$API_ORIGIN/community/item/exchange_list"
     const val EXCHANGE_SUBMIT_URL = "$API_ORIGIN/community/item/exchange"

@@ -14,14 +14,17 @@ android {
         applicationId = "com.profans.elmospace"
         minSdk = 28
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.1.27"
+        versionCode = 30
+        versionName = "0.1.28"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            if (providers.gradleProperty("elmoLegacySigning").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

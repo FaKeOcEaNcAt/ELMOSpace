@@ -50,6 +50,8 @@ class ScheduledSignInService : Service() {
                 getString(R.string.scheduled_sign_already_done)
             is NativeSignInClient.Result.AlreadySignedWithScore ->
                 getString(R.string.scheduled_sign_already_done_with_score, result.score)
+            NativeSignInClient.Result.NothingToClaim ->
+                getString(R.string.scheduled_sign_nothing_to_claim)
             NativeSignInClient.Result.LoginInvalid ->
                 getString(R.string.scheduled_sign_login_invalid)
             NativeSignInClient.Result.InterfaceUnavailable ->
@@ -119,6 +121,7 @@ class ScheduledSignInService : Service() {
             is NativeSignInClient.Result.SignedWithScore,
             NativeSignInClient.Result.SignedWithoutScore -> true
             NativeSignInClient.Result.LoginInvalid,
+            NativeSignInClient.Result.NothingToClaim,
             NativeSignInClient.Result.InterfaceUnavailable -> false
         }
 

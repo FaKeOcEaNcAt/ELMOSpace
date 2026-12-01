@@ -243,7 +243,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.1.27 Build2610081830</string>
+    <string name="version_display">V0.1.28 Build2612020036</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -256,8 +256,8 @@
     <string name="version_history">版本更新记录</string>
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
-    <item name="current_version_changelog_title" type="string">@string/changelog_v037_title</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v037_body</item>
+    <item name="current_version_changelog_title" type="string">@string/changelog_v038_title</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v038_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -296,6 +296,8 @@
     <string name="install_permission_denied">未获得安装权限，无法继续更新</string>
     <string name="start_install_update_failed">无法打开系统安装器，请手动前往 GitHub Release 下载</string>
     <string name="changelog_title">更新日志</string>
+    <string name="changelog_v038_title">V0.1.28 Build2612020036</string>
+    <string name="changelog_v038_body">• 适配官方新版签到系统，更新启动自动签到和后台定时签到流程，支持检查常规与限时签到奖励。\n• 新版签到页已适配深色模式，覆盖奖励卡片、领取记录、规则弹窗和分享面板。</string>
     <string name="changelog_v037_title">V0.1.27 Build2610081830</string>
     <string name="changelog_v037_body">• 提升定时签到安全性，避免其他应用触发签到任务。\n• 加强本地登录信息保护，降低凭证被直接读取的风险。\n• 优化网页上传文件的选择校验，降低误上传应用内部文件的风险。\n• 优化自定义点赞表情包导入，限制过大图片，减少内存占用和闪退风险。</string>
     <string name="changelog_v036_title">V0.1.26 Build2608220006</string>
@@ -357,6 +359,7 @@
     <string name="privacy_notice">本应用原生层不会收集、上传或共享你的个人信息，也不会采集设备型号、硬件标识等设备信息。登录信息仅由目标网页保存在本机 WebView 存储中；贴文浏览历史仅保存在本机 APP 私有目录，可由用户随时清空，不会上传。目标网站自身的数据处理行为以其隐私政策为准。</string>
     <string name="scheduled_service_notice">任务由 Android 精确闹钟触发，执行时会短暂启动前台服务；系统省电策略仍可能使时间略有延迟，执行后会发送结果通知。</string>
     <string name="scheduled_sign_already_done">当日已签到，未执行自动签到</string>
+    <string name="scheduled_sign_nothing_to_claim">暂无可领取的签到奖励，未执行自动签到</string>
     <string name="scheduled_sign_already_done_with_score">当日已签到，未执行自动签到，当前账号积分%1$s</string>
     <string name="scheduled_sign_login_invalid">登录信息失效，未执行自动签到，请到App内完成登录</string>
     <string name="scheduled_sign_interface_unavailable">无法获取签到状态或者签到接口，可能是官方更新了页面接口，未执行自动签到，请联系App开发者(使用Github issue或者通过群聊联系开发者)或者等待更新</string>
