@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <dimen name="main_floating_nav_height">70dp</dimen>
     <dimen name="main_nav_rail_width">0dp</dimen>
     <dimen name="main_web_content_max_width">0dp</dimen>
     <dimen name="main_tablet_content_horizontal_padding">0dp</dimen>

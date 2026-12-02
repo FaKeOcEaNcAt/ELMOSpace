@@ -46,6 +46,9 @@ object AppPreferences {
     private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_SPLASH_ANIMATION = "splash_animation"
     private const val KEY_PARALLEL_BROWSING = "parallel_browsing"
+    private const val KEY_FLOATING_BOTTOM_MENU = "floating_bottom_menu"
+    private const val KEY_BOTTOM_MENU_SLIDE = "bottom_menu_slide"
+    private const val KEY_BOTTOM_MENU_GLASS = "bottom_menu_glass"
     private const val KEY_ACCENT_COLOR_MODE = "accent_color_mode"
     private const val KEY_ACCENT_COLOR = "accent_color"
     private const val KEY_ENHANCED_LIKE_INTERACTION = "enhanced_like_interaction"
@@ -311,6 +314,27 @@ object AppPreferences {
         preferences(context).edit()
             .putBoolean(KEY_SPLASH_ANIMATION, enabled)
             .apply()
+    }
+
+    fun isFloatingBottomMenuEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_FLOATING_BOTTOM_MENU, true)
+
+    fun setFloatingBottomMenuEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_FLOATING_BOTTOM_MENU, enabled).apply()
+    }
+
+    fun isBottomMenuSlideEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_BOTTOM_MENU_SLIDE, false)
+
+    fun setBottomMenuSlideEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_BOTTOM_MENU_SLIDE, enabled).apply()
+    }
+
+    fun isBottomMenuGlassEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_BOTTOM_MENU_GLASS, false)
+
+    fun setBottomMenuGlassEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_BOTTOM_MENU_GLASS, enabled).apply()
     }
 
     fun isParallelBrowsingEnabled(context: Context) =

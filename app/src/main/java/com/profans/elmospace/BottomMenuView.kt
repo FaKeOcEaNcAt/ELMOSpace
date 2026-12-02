@@ -1,0 +1,215 @@
+package com.profans.elmospace
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(context, attrs) {
+    var isFloating: Boolean = true
+        private set
+
+    private val density = resources.displayMetrics.density
+    val floatingClearanceCssPx: Int
+        get() {
+            val params = layoutParams as FrameLayout.LayoutParams
+            return ((params.height + params.bottomMargin) / density).roundToInt() + 6
+        }
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lens = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var slideEnabled = false
+    private var glass = false
+    private var pointerId = MotionEvent.INVALID_POINTER_ID
+    private var startX = 0f
+    private var startY = 0f
+    private var dragging = false
+    private var candidate: View? = null
+    private var shadowX = 0f
+
+    fun applySettings(floating: Boolean, slide: Boolean, glassEnabled: Boolean, dark: Boolean, accent: Int) {
+        resetGesture()
+        isFloating = floating
+        slideEnabled = slide
+        glass = glassEnabled
+        elevation = if (floating) 5 * density else 0f
+        val classicRipple = TypedValue()
+        context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, classicRipple, true)
+        background = when {
+            floating && glass -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                if (dark) intArrayOf(0xDA30363D.toInt(), 0xCF16191E.toInt())
+                else intArrayOf(0xECFFFFFF.toInt(), 0xCDEDE9E0.toInt())
+            ).apply {
+                cornerRadius = 30 * density
+                setStroke(dp(1), if (dark) 0x60FFFFFF else 0xEEFFFFFF.toInt())
+            }
+            floating -> ContextCompat.getDrawable(context, R.drawable.bg_floating_navigation)
+            else -> ContextCompat.getDrawable(context, R.drawable.bg_classic_navigation)
+        }
+        val itemBackground = if (floating) R.drawable.bg_floating_navigation_item else classicRipple.resourceId
+        for (index in 0 until childCount) getChildAt(index).setBackgroundResource(itemBackground)
+        setPadding(dp(if (floating) 6 else 0), dp(if (floating) 6 else 5),
+            dp(if (floating) 6 else 0), dp(if (floating) 6 else 4))
+        layoutParams = (layoutParams as FrameLayout.LayoutParams).apply {
+            height = if (floating) resources.getDimensionPixelSize(R.dimen.main_floating_nav_height)
+                else dp(CLASSIC_HEIGHT_DP)
+            gravity = Gravity.BOTTOM
+            leftMargin = dp(if (floating) 16 else 0)
+            rightMargin = leftMargin
+            topMargin = 0
+            bottomMargin = dp(if (floating) 10 else 0)
+        }
+        glow.shader = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(
+                ColorUtils.setAlphaComponent(accent, if (glass) 105 else 135),
+                ColorUtils.setAlphaComponent(accent, if (glass) 62 else 74),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, .62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        lens.color = if (dark) 0x44FFFFFF else 0x9EFFFFFF.toInt()
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (!slideEnabled) return super.onInterceptTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                resetGesture()
+                if (childAt(event.x, event.y) != null) {
+                    pointerId = event.getPointerId(0)
+                    startX = event.x
+                    startY = event.y
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(pointerId)
+                if (index >= 0) {
+                    val x = event.getX(index)
+                    val dx = abs(x - startX)
+                    val dy = abs(event.getY(index) - startY)
+                    if (dx > touchSlop && dx > dy) {
+                        dragging = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        moveSelection(x)
+                        return true
+                    }
+                    if (dy > touchSlop) resetGesture()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!dragging) return super.onTouchEvent(event)
+        val index = event.findPointerIndex(pointerId)
+        if (index < 0) {
+            resetGesture()
+            return true
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> moveSelection(event.getX(index))
+            MotionEvent.ACTION_UP -> {
+                val x = event.getX(index)
+                val y = event.getY(index)
+                val target = if (x in 0f..width.toFloat() && y in -touchSlop.toFloat()..(height + touchSlop).toFloat()) {
+                    nearestItem(x)
+                } else {
+                    null
+                }
+                resetGesture()
+                target?.performClick()
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
+        }
+        return true
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        candidate?.takeIf { dragging }?.let { item ->
+            val centerY = (item.top + item.bottom) / 2f
+            if (glass) {
+                val halfWidth = item.width * .45f
+                val halfHeight = item.height * .43f
+                val radius = halfHeight
+                lens.style = Paint.Style.FILL
+                canvas.drawRoundRect(shadowX - halfWidth, centerY - halfHeight,
+                    shadowX + halfWidth, centerY + halfHeight, radius, radius, lens)
+            }
+            canvas.save()
+            canvas.translate(shadowX, centerY)
+            canvas.scale(item.width * .67f, item.height * .55f)
+            canvas.drawCircle(0f, 0f, 1f, glow)
+            canvas.restore()
+        }
+        super.dispatchDraw(canvas)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) resetGesture()
+    }
+
+    private fun childAt(x: Float, y: Float): View? =
+        nearestItem(x)?.takeIf { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
+
+    private fun nearestItem(x: Float): View? {
+        var nearest: View? = null
+        var distance = Float.POSITIVE_INFINITY
+        for (index in 0 until childCount) {
+            val item = getChildAt(index)
+            if (item.visibility != VISIBLE || !item.isEnabled) continue
+            val offset = abs(x - (item.left + item.right) / 2f)
+            if (offset < distance) {
+                nearest = item
+                distance = offset
+            }
+        }
+        return nearest
+    }
+
+    private fun moveSelection(x: Float) {
+        val item = nearestItem(x) ?: return
+        candidate = item
+        val center = (item.left + item.right) / 2f
+        val delta = (x - center).coerceIn(-item.width / 2f, item.width / 2f)
+        val snapRange = item.width * .2f
+        shadowX = center + if (abs(delta) <= snapRange) 0f else {
+            (abs(delta) - snapRange) * if (delta < 0) -1.4f else 1.4f
+        }
+        invalidate()
+    }
+
+    private fun resetGesture() {
+        pointerId = MotionEvent.INVALID_POINTER_ID
+        if (dragging) parent?.requestDisallowInterceptTouchEvent(false)
+        dragging = false
+        candidate = null
+        invalidate()
+    }
+
+    private fun dp(value: Int) = (value * density).roundToInt()
+
+    companion object {
+        const val CLASSIC_HEIGHT_DP = 65
+    }
+}

@@ -879,6 +879,16 @@
                     android:layout_marginTop="18dp"
                     android:text="@string/settings_browsing_section" />
                 <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/bottomMenuGlassRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_glass" />
+                        <Switch android:id="@+id/bottomMenuGlassSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <TextView
+                        style="@style/SettingsRowSummary"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/bottom_menu_glass_summary" />
+                    <View style="@style/SettingsDivider" />
                     <LinearLayout
                         android:id="@+id/parallelBrowsingRow"
                         style="@style/SettingsRow">
@@ -911,6 +921,27 @@
                     style="@style/SettingsSectionTitle"
                     android:text="@string/settings_interaction_section" />
                 <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/bottomMenuStyleRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_style" />
+                        <TextView
+                            android:id="@+id/bottomMenuStyleValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/nav_selected"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/bottomMenuSlideRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_slide" />
+                        <Switch android:id="@+id/bottomMenuSlideSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <TextView
+                        style="@style/SettingsRowSummary"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/bottom_menu_slide_summary" />
+                    <View style="@style/SettingsDivider" />
                     <LinearLayout
                         android:id="@+id/enhancedLikeRow"
                         style="@style/SettingsRow">

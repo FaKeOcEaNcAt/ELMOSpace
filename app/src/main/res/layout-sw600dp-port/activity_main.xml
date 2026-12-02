@@ -1,16 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/app_background"
-    android:orientation="vertical">
+    android:background="@color/app_background">
 
     <FrameLayout
         android:id="@+id/contentFrame"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent">
 
         <WebView
             android:id="@+id/webView"
@@ -92,26 +90,24 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <View
-        android:id="@+id/bottomDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/nav_divider" />
-
-    <LinearLayout
+    <com.profans.elmospace.BottomMenuView
         android:id="@+id/bottomNavigation"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="@color/nav_background"
+        android:layout_height="@dimen/main_floating_nav_height"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_floating_navigation"
+        android:elevation="5dp"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingTop="5dp"
-        android:paddingBottom="4dp">
+        android:padding="6dp">
 
         <include layout="@layout/item_bottom_nav_home" />
         <include layout="@layout/item_bottom_nav_follow" />
         <include layout="@layout/item_bottom_nav_publish" />
         <include layout="@layout/item_bottom_nav_messages" />
         <include layout="@layout/item_bottom_nav_mine" />
-    </LinearLayout>
-</LinearLayout>
+    </com.profans.elmospace.BottomMenuView>
+</FrameLayout>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/nav_background" />
+    <item android:height="1dp" android:gravity="top" android:drawable="@color/nav_divider" />
+</layer-list>

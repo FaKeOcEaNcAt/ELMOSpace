@@ -410,6 +410,7 @@ class SettingsActivity : ComponentActivity() {
         preloadScreensRow.setOnClickListener { showPreloadScreensPicker() }
         findViewById<View>(R.id.darkModeRow).setOnClickListener { showDarkModePicker() }
         bindAccentColorSettings()
+        bindBottomMenuSettings()
         val splashAnimationSwitch = findViewById<Switch>(R.id.splashAnimationSwitch)
         splashAnimationSwitch.isChecked = AppPreferences.isSplashAnimationEnabled(this)
         splashAnimationSwitch.setOnCheckedChangeListener { _, checked ->
@@ -927,6 +928,37 @@ class SettingsActivity : ComponentActivity() {
         val enabled = startupUpdateCheckSwitch.isChecked
         startupUpdateCheckFrequencyRow.isEnabled = enabled
         startupUpdateCheckFrequencyRow.alpha = if (enabled) 1f else 0.45f
+    }
+
+    private fun bindBottomMenuSettings() {
+        val labels = arrayOf(getString(R.string.bottom_menu_classic), getString(R.string.bottom_menu_floating))
+        val value = findViewById<TextView>(R.id.bottomMenuStyleValue)
+        fun updateStyleLabel() {
+            value.text = labels[if (AppPreferences.isFloatingBottomMenuEnabled(this)) 1 else 0]
+        }
+        updateStyleLabel()
+        findViewById<View>(R.id.bottomMenuStyleRow).setOnClickListener {
+            showModernOptionPicker(
+                titleRes = R.string.bottom_menu_style,
+                labels = labels,
+                selectedIndex = if (AppPreferences.isFloatingBottomMenuEnabled(this)) 1 else 0
+            ) { index ->
+                AppPreferences.setFloatingBottomMenuEnabled(this, index == 1)
+                updateStyleLabel()
+            }
+        }
+        val slide = findViewById<Switch>(R.id.bottomMenuSlideSwitch)
+        slide.isChecked = AppPreferences.isBottomMenuSlideEnabled(this)
+        slide.setOnCheckedChangeListener { _, checked ->
+            AppPreferences.setBottomMenuSlideEnabled(this, checked)
+        }
+        findViewById<View>(R.id.bottomMenuSlideRow).setOnClickListener { slide.toggle() }
+        val glass = findViewById<Switch>(R.id.bottomMenuGlassSwitch)
+        glass.isChecked = AppPreferences.isBottomMenuGlassEnabled(this)
+        glass.setOnCheckedChangeListener { _, checked ->
+            AppPreferences.setBottomMenuGlassEnabled(this, checked)
+        }
+        findViewById<View>(R.id.bottomMenuGlassRow).setOnClickListener { glass.toggle() }
     }
 
     private fun showUpdateDownloadModePicker() {

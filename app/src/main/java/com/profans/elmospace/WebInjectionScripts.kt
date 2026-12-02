@@ -142,7 +142,7 @@ object WebInjectionScripts {
         """.trimIndent()
     }
 
-    fun hideWebNavCss(): String =
+    fun hideWebNavCss(bottomClearancePx: Int = 0): String =
         """
         (function() {
             const styleId = 'android-hide-web-nav-style';
@@ -153,7 +153,11 @@ object WebInjectionScripts {
                 document.head.appendChild(style);
             }
             // 仅隐藏 home 根组件的五项底栏，不能影响消息页内部的 .content > .nav。
-            style.textContent = '.home_main > .nav { display: none !important; }';
+            style.textContent = '.home_main > .nav { display: none !important; }' +
+                '.home_main :is(.head, .head_pc) img.set { filter: brightness(0) invert(1) !important; }' +
+                ($bottomClearancePx > 0
+                    ? '.home_main > .main_box { padding-bottom: ${bottomClearancePx}px !important; }'
+                    : '');
             return true;
         })();
         """.trimIndent()

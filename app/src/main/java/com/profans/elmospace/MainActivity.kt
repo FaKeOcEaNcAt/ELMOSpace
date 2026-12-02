@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var contentFrame: FrameLayout
     private lateinit var bottomNavigation: LinearLayout
-    private lateinit var bottomDivider: View
+    private var bottomDivider: View? = null
     private lateinit var errorOverlay: View
     private lateinit var progressBar: ProgressBar
     private lateinit var mobileDataWarningToast: TextView
@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.activity_main)
 
         bindViews()
+        applyBottomMenuSettings()
         applyAccentColor()
         applySystemBarInsets()
         AppNetworkProxy.applyWebViewProxyPolicy(this)
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
         openingBrowsingHistory = false
         AppUpdateUi.resumePendingInstallIfAllowed(this)
         if (::webView.isInitialized) {
+            applyBottomMenuSettings()
             applyAccentColor()
             injectDarkModeStyles(webView.url)
             injectEnhancedLikeInteraction(webView.url)
@@ -247,6 +249,7 @@ class MainActivity : ComponentActivity() {
                 removeTabletThreadSplitInterceptor()
             }
             if (isRootUrl(webView.url)) {
+                injectHideWebNavCss()
                 injectFeedImagePreloader()
                 injectHomeSliderPaginationFix()
             }
@@ -849,8 +852,7 @@ class MainActivity : ComponentActivity() {
         webView.animate().cancel()
         webView.alpha = 0f
         webView.translationX = webTransitionDistance()
-        bottomNavigation.visibility = View.GONE
-        bottomDivider.visibility = View.GONE
+        setBottomMenuVisibility(View.GONE)
         progressBar.visibility = View.VISIBLE
     }
 
@@ -937,8 +939,39 @@ class MainActivity : ComponentActivity() {
     private fun updateNativeChrome(url: String?) {
         syncPublishExitSelection(url)
         val visibility = if (isRootUrl(url) && !imagePreviewVisible) View.VISIBLE else View.GONE
+        setBottomMenuVisibility(visibility)
+    }
+
+    private fun applyBottomMenuSettings() {
+        val menu = bottomNavigation as? BottomMenuView ?: return
+        menu.applySettings(
+            floating = AppPreferences.isFloatingBottomMenuEnabled(this),
+            slide = AppPreferences.isBottomMenuSlideEnabled(this),
+            glassEnabled = AppPreferences.isBottomMenuGlassEnabled(this),
+            dark = appliedDarkMode,
+            accent = AppAccentColor.color(this)
+        )
+        updateBottomMenuContentInset()
+    }
+
+    private fun setBottomMenuVisibility(visibility: Int) {
+        val changed = bottomNavigation.visibility != visibility
         bottomNavigation.visibility = visibility
-        bottomDivider.visibility = visibility
+        bottomDivider?.visibility = visibility
+        if (changed) {
+            updateBottomMenuContentInset()
+            if (isRootUrl(webView.url)) injectHideWebNavCss()
+        }
+    }
+
+    private fun updateBottomMenuContentInset() {
+        val menu = bottomNavigation as? BottomMenuView ?: return
+        val params = contentFrame.layoutParams as? FrameLayout.LayoutParams ?: return
+        val inset = if (!menu.isFloating && menu.visibility == View.VISIBLE) menu.layoutParams.height else 0
+        if (params.bottomMargin != inset) {
+            params.bottomMargin = inset
+            contentFrame.layoutParams = params
+        }
     }
 
     private fun syncPublishExitSelection(url: String?) {
@@ -1877,7 +1910,7 @@ class MainActivity : ComponentActivity() {
                         color: #ffffff !important;
                     }
                     .box .img_box .image_icon,
-                    .image_icon {
+                    .image_icon:not(.btns .action .image_icon) {
                         background-color: #22262a !important;
                         background-image: none !important;
                         border-color: rgba(255,255,255,.18) !important;
@@ -2192,6 +2225,21 @@ class MainActivity : ComponentActivity() {
                     .vel-modal img, .vel-modal .vel-img, .vel-img {
                         filter: none !important;
                     }
+                    /* Topic bodies can contain both ordinary HTML and text between embedded widgets. */
+                    .scroll-area > .card_item .card_m1 > div:not(.card_tit),
+                    .scroll-area > .card_item .card_m1 > div:not(.card_tit)
+                        :is(div, p, span, font, b, strong, i, em, u, s, del, ins, small, sub, sup,
+                            blockquote, pre, code, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd,
+                            table, caption, th, td, a):not(.tp, .tp *, .hide, .hide *) {
+                        color: #f3f1ed !important;
+                        -webkit-text-fill-color: currentColor !important;
+                        background-color: transparent !important;
+                    }
+                    .scroll-area > .card_item .card_m1 > div:not(.card_tit)
+                        :is(a, a *):not(.tp, .tp *, .hide, .hide *, img, svg, svg *, video, iframe) {
+                        color: #9ed2ff !important;
+                        -webkit-text-fill-color: currentColor !important;
+                    }
                     .sign-in-panel.is-mobile, .sign-in-panel .sign-panel-sheet {
                         background-color: #101214 !important;
                         color: #f3f1ed !important;
@@ -2241,6 +2289,141 @@ class MainActivity : ComponentActivity() {
                         color: #ffab90 !important;
                     }
                 `;
+                if (/^\/m\/(release|edit)\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .head1, .head1 .van-dropdown-menu__bar,
+                        .van-dropdown-item .van-dropdown-item__content,
+                        .van-dropdown-item .van-dropdown-item__option {
+                            background: #1a1d20 !important;
+                            border-color: rgba(255,255,255,.16) !important;
+                            color: #f3f1ed !important;
+                        }
+                        .head1 .van-dropdown-menu__title,
+                        .head1 .van-dropdown-menu__title .van-ellipsis,
+                        .van-dropdown-item .van-cell__title,
+                        .van-dropdown-item .van-cell__title span {
+                            color: #f3f1ed !important;
+                        }
+                        .head1 .van-dropdown-menu__title--active,
+                        .head1 .van-dropdown-menu__title--active .van-ellipsis,
+                        .van-dropdown-item .van-dropdown-item__option--active .van-cell__title,
+                        .van-dropdown-item .van-dropdown-item__option--active .van-cell__title span,
+                        .van-dropdown-item .van-dropdown-item__icon {
+                            color: $accentHex !important;
+                        }
+                        :is(#div11, #div1) :is(.w-e-toolbar, .w-e-text-container, .w-e-scroll,
+                            .w-e-text, [contenteditable="true"]) {
+                            background: #22262a !important;
+                            border-color: rgba(255,255,255,.16) !important;
+                            color: #f3f1ed !important;
+                            caret-color: #f3f1ed !important;
+                        }
+                        :is(#div11, #div1) [contenteditable="true"] :is(p, div, span, font, li, blockquote) {
+                            color: #f3f1ed !important;
+                            background-color: transparent !important;
+                        }
+                        :is(#div11, #div1) :is(.placeholder, .w-e-text-placeholder),
+                        :is(#div11, #div1) [contenteditable="true"]::before {
+                            color: #b5b9be !important;
+                        }
+                        .btns .action .image_icon > input.file-btn {
+                            opacity: 0 !important;
+                        }
+                    `;
+                }
+                if (/^\/m\/login\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .login_content .login_box {
+                            --elmo-login-form-width: min(86%, 420px);
+                            background-color: #162225 !important;
+                            border-radius: 12px;
+                            box-shadow: 0 12px 32px rgba(0,0,0,.35);
+                        }
+                        .login_content .login_box .login_nav {
+                            color: #f3f1ed !important;
+                            border-color: rgba(214,231,231,.24) !important;
+                        }
+                        .login_content .login_box :is(.in_con, .check_box, .login_info) {
+                            background-color: transparent !important;
+                            color: #e6eded !important;
+                        }
+                        .login_content .login_box :is(.in_con, .check_box, .login_btn, .login_info) {
+                            box-sizing: border-box;
+                            width: var(--elmo-login-form-width);
+                            margin-inline: auto;
+                        }
+                        .login_content .login_box .in_con {
+                            display: grid;
+                            gap: 10px;
+                        }
+                        .login_content .login_box .in_con > input,
+                        .login_content .login_box .in_con .input_item {
+                            box-sizing: border-box;
+                            width: 100%;
+                            min-height: 44px;
+                            margin: 0;
+                            background: #223136 !important;
+                            border: 1px solid #43565b !important;
+                            border-radius: 7px;
+                        }
+                        .login_content .login_box .in_con input {
+                            color: #f3f1ed !important;
+                            caret-color: #f3f1ed;
+                        }
+                        .login_content .login_box .in_con input::placeholder {
+                            color: #afbec0 !important;
+                            opacity: 1;
+                        }
+                        .login_content .login_box .in_con .input_item {
+                            display: flex;
+                            align-items: center;
+                        }
+                        .login_content .login_box .in_con .input_item input {
+                            flex: 1 1 0;
+                            min-width: 0;
+                            margin: 0;
+                            background: transparent !important;
+                            border: 0 !important;
+                            outline: 0;
+                        }
+                        .login_content .login_box .in_con .input_item :is(span, img) {
+                            flex: none;
+                        }
+                        .login_content .login_box .in_con :is(input:focus, .input_item:focus-within) {
+                            border-color: #88b2ba !important;
+                        }
+                        .login_content .login_box .check_box p {
+                            min-width: 0;
+                            color: #dce6e6 !important;
+                            line-height: 1.55;
+                        }
+                        .login_content .login_box .check_box a {
+                            color: #ffb27b !important;
+                            text-underline-offset: .18em;
+                            text-decoration: underline;
+                        }
+                        .login_content .login_box .login_btn {
+                            display: block;
+                            border-radius: 6px;
+                            background-color: #395158 !important;
+                            box-shadow: 0 3px 10px rgba(0,0,0,.24);
+                        }
+                        .login_content .login_box .login_info {
+                            display: flex;
+                            justify-content: space-between;
+                            flex-wrap: wrap;
+                            gap: 4px 12px;
+                            margin-top: 9px;
+                            line-height: 1.5;
+                        }
+                        .login_content .login_box .login_info span {
+                            color: #d4e1e2 !important;
+                        }
+                        .login_content .login_box .login_info > span {
+                            color: #ffb27b !important;
+                        }
+                    `;
+                }
                 if (!existing) document.head.appendChild(style);
                 if (style.parentNode === document.head) document.head.appendChild(style);
                 [80, 300, 900].forEach(function(delay) {
@@ -2566,8 +2749,14 @@ class MainActivity : ComponentActivity() {
 
     private fun injectHideWebNavCss() {
         if (!isRootUrl(webView.url)) return
+        val menu = bottomNavigation as? BottomMenuView
+        val clearance = if (menu?.isFloating == true && menu.visibility == View.VISIBLE) {
+            menu.floatingClearanceCssPx
+        } else {
+            0
+        }
         webView.evaluateJavascript(
-            WebInjectionScripts.hideWebNavCss(),
+            WebInjectionScripts.hideWebNavCss(clearance),
             null
         )
     }
