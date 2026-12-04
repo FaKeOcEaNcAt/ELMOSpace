@@ -243,7 +243,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.2.0 Build2612041511</string>
+    <string name="version_display">V0.2.1 Build2612042101</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -297,6 +297,9 @@
     <string name="install_permission_denied">未获得安装权限，无法继续更新</string>
     <string name="start_install_update_failed">无法打开系统安装器，请手动前往 GitHub Release 下载</string>
     <string name="changelog_title">更新日志</string>
+    <string name="post_update_notice_title">App 更新成功</string>
+    <string name="post_update_notice_message">已更新至 %1$s。本次新增功能和改进可在更新日志中查看。</string>
+    <string name="post_update_view_changelog">查看更新日志</string>
     <string name="community_notifications_settings">通知管理</string>
     <string name="community_notifications_section">社区消息</string>
     <string name="community_notifications_all">全部社区通知</string>

@@ -10,22 +10,27 @@ import android.os.Build
 import android.os.CancellationSignal
 
 internal object DeviceUnlock {
-    private var authorized = false
+    private var authorizedTaskId: Int? = null
     private fun preferences(context: Context) =
         context.getSharedPreferences("device_unlock", Context.MODE_PRIVATE)
 
     fun enabled(context: Context) = preferences(context).getBoolean("enabled", false)
 
-    fun setEnabled(context: Context, enabled: Boolean): Boolean =
-        preferences(context).edit().putBoolean("enabled", enabled).commit().also {
-            if (it) authorized = enabled
+    fun setEnabled(activity: Activity, enabled: Boolean): Boolean =
+        preferences(activity).edit().putBoolean("enabled", enabled).commit().also {
+            if (it) authorizedTaskId = activity.taskId.takeIf { enabled && it >= 0 }
         }
 
-    fun markAuthorized() { authorized = true }
+    fun markAuthorized(activity: Activity) {
+        authorizedTaskId = activity.taskId.takeIf { it >= 0 }
+    }
 
-    fun resetAuthorization() { authorized = false }
+    fun endTaskSession(taskId: Int) {
+        if (authorizedTaskId == taskId) authorizedTaskId = null
+    }
 
-    fun requiresUnlock(context: Context) = enabled(context) && !authorized
+    fun requiresUnlock(activity: Activity) =
+        enabled(activity) && activity.taskId != authorizedTaskId
 
     @Suppress("DEPRECATION")
     fun authenticate(

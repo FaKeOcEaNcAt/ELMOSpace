@@ -1006,9 +1006,11 @@ class SettingsActivity : ComponentActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.dark_mode)
             .setSingleChoiceItems(labels, checked) { dialog, index ->
-                AppPreferences.setDarkMode(this, modes[index])
                 dialog.dismiss()
-                recreate()
+                if (index != checked) {
+                    AppPreferences.setDarkMode(this, modes[index])
+                    recreate()
+                }
             }
             .setNegativeButton(R.string.permission_cancel, null)
             .show()

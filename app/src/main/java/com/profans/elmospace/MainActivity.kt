@@ -101,6 +101,9 @@ class MainActivity : ComponentActivity() {
     private var threadForwardTransitionPending = false
     private var threadForwardTransitionGeneration = 0
     private var appliedDarkMode = false
+    private var postUpdateDialog: AlertDialog? = null
+    private var startupUpdateCheckPending = false
+    private var unlockSessionTaskId = -1
     private var cachedLikeEffectId: String? = null
     private var cachedLikeEffectDataUrl: String? = null
     private val cachedLikeEffectDataUrls = mutableMapOf<String, String>()
@@ -139,6 +142,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowLayout.lockPhonePortrait(this)
         super.onCreate(savedInstanceState)
+        unlockSessionTaskId = taskId
         appliedDarkMode = AppTheme.isDarkMode(applicationContext)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
@@ -152,10 +156,10 @@ class MainActivity : ComponentActivity() {
         configureBottomNavigation()
         configureBackNavigation()
         SignInScheduler.scheduleNext(this)
+        startupUpdateCheckPending = savedInstanceState?.getBoolean(STATE_STARTUP_UPDATE_CHECK_PENDING) ?: true
         if (savedInstanceState == null) {
             showMobileDataWarningIfNeeded()
             checkDeviceSecurityEnvironment()
-            AppUpdateUi.maybeCheckOnStartup(this)
         }
 
         selectedTab = savedInstanceState?.getInt(STATE_SELECTED_TAB, TAB_HOME) ?: TAB_HOME
@@ -266,6 +270,42 @@ class MainActivity : ComponentActivity() {
                 injectHomeSliderPaginationFix()
             }
         }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (isFinishing || isDestroyed || appliedDarkMode != AppTheme.isDarkMode(applicationContext) ||
+            DeviceUnlock.requiresUnlock(this)
+        ) return
+        if (postUpdateDialog?.isShowing == true) return
+        val version = PostUpdateNotice.pendingVersion(this)
+        if (version == null) {
+            runPendingStartupUpdateCheck()
+            return
+        }
+        postUpdateDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.post_update_notice_title)
+            .setMessage(getString(R.string.post_update_notice_message, getString(R.string.version_display)))
+            .setCancelable(false)
+            .setNegativeButton(R.string.post_update_view_changelog) { _, _ ->
+                PostUpdateNotice.acknowledge(this, version)
+                startActivity(Intent(this, ChangelogActivity::class.java))
+            }
+            .setPositiveButton(R.string.permission_confirm) { _, _ ->
+                PostUpdateNotice.acknowledge(this, version)
+                runPendingStartupUpdateCheck()
+            }
+            .show().apply {
+                val accent = AppAccentColor.color(this@MainActivity)
+                getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(accent)
+                getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accent)
+            }
+    }
+
+    private fun runPendingStartupUpdateCheck() {
+        if (!startupUpdateCheckPending) return
+        startupUpdateCheckPending = false
+        AppUpdateUi.maybeCheckOnStartup(this)
     }
 
     override fun onPause() {
@@ -1673,6 +1713,19 @@ class MainActivity : ComponentActivity() {
                         background-color: #1a1d20 !important;
                         border-color: rgba(255,255,255,.13) !important;
                     }
+                    .van-toast.van-toast--fail {
+                        background-color: #24272b !important;
+                        box-shadow: 0 0 0 1px rgba(255,255,255,.16);
+                    }
+                    .van-toast.van-toast--fail .van-toast__text {
+                        color: #f3f1ed !important;
+                        -webkit-text-fill-color: currentColor !important;
+                    }
+                    .van-toast.van-toast--fail .van-toast__icon,
+                    .van-toast.van-toast--fail .van-toast__icon::before {
+                        color: #ffc477 !important;
+                        -webkit-text-fill-color: currentColor !important;
+                    }
                     body p, body span, body h1, body h2, body h3, body h4,
                     body label, body li, body td, body th, body .van-cell,
                     body .van-field__control, body .van-search__content {
@@ -1956,7 +2009,7 @@ class MainActivity : ComponentActivity() {
                         color: #ffffff !important;
                     }
                     .box .img_box .image_icon,
-                    .image_icon:not(.btns .action .image_icon) {
+                    .image_icon:not(.btns .action .image_icon, .div-editor-actions .image_icon) {
                         background-color: #22262a !important;
                         background-image: none !important;
                         border-color: rgba(255,255,255,.18) !important;
@@ -2335,20 +2388,104 @@ class MainActivity : ComponentActivity() {
                         color: #ffab90 !important;
                     }
                 `;
+                if (/^\/m\/exchange\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .content .items > .item {
+                            isolation: isolate;
+                        }
+                        .content .items > .item::before {
+                            content: "";
+                            position: absolute;
+                            inset: 0;
+                            z-index: -1;
+                            border-radius: inherit;
+                            background-color: rgba(25,28,32,.19);
+                            pointer-events: none;
+                        }
+                        .content .items > .item > img,
+                        .content > .mask > :is(.icon_box, .get_box) > img {
+                            filter: brightness(.86) !important;
+                        }
+                    `;
+                }
+                if (/^\/m\/introduction\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .strage_details_grid .detail_item > .img_wrap > img {
+                            background-color: #292d31 !important;
+                            filter: brightness(.84) !important;
+                        }
+                    `;
+                }
                 if (/^\/m\/(release|edit)\/?$/.test(location.pathname)) {
                     style.textContent += `
-                        .head1, .head1 .van-dropdown-menu__bar,
-                        .van-dropdown-item .van-dropdown-item__content,
-                        .van-dropdown-item .van-dropdown-item__option {
+                        .head1 .category-picker :is(.category-picker-trigger, .category-picker-options) {
+                            background-color: #22262a !important;
+                            border-color: rgba(255,255,255,.22) !important;
+                            color: #f3f1ed !important;
+                        }
+                        .head1 .category-picker .category-picker-options {
+                            box-shadow: 0 4px 12px rgba(0,0,0,.55) !important;
+                        }
+                        .head1 .category-picker .category-picker-options .is-active {
+                            background-color: #343a40 !important;
+                        }
+                        .head1 .category-picker .category-picker-options .is-selected {
+                            color: $accentHex !important;
+                        }
+                        .head1 .category-picker .category-picker-trigger .van-icon {
+                            color: #b5b9be !important;
+                        }
+                        .head1 .category-picker .category-picker-trigger:focus-visible {
+                            outline-color: $accentHex !important;
+                        }
+                        .editor-area .div-rich-editor,
+                        .editor-area .div-rich-editor > .div-editor-text,
+                        .editor-area .div-rich-editor > .div-editor-toolbar {
+                            background-color: #22262a !important;
+                            border-color: rgba(255,255,255,.16) !important;
+                            color: #f3f1ed !important;
+                            caret-color: #f3f1ed !important;
+                            box-shadow: none !important;
+                        }
+                        .editor-area .div-editor-text.is-empty::before,
+                        .editor-area .wordNumber {
+                            color: #b5b9be !important;
+                        }
+                        .editor-area .wordNumber {
+                            background-color: transparent !important;
+                        }
+                        .div-rich-editor .div-editor-actions .image_icon {
+                            background-color: transparent !important;
+                        }
+                        .div-rich-editor .div-editor-actions .image_icon > input[type="file"],
+                        .btns .action .image_icon > input.file-btn {
+                            opacity: 0 !important;
+                            background-color: transparent !important;
+                        }
+                        .content .head1,
+                        .head1 :is(.van-dropdown-menu, .van-dropdown-menu__bar, .van-dropdown-menu__item,
+                            .official_type_inline),
+                        .van-dropdown-item__content,
+                        .van-dropdown-item__content .van-dropdown-item__option {
                             background: #1a1d20 !important;
                             border-color: rgba(255,255,255,.16) !important;
                             color: #f3f1ed !important;
                         }
+                        .head1 .van-dropdown-menu__bar {
+                            box-shadow: none !important;
+                        }
+                        .van-dropdown-item__option::after {
+                            border-color: rgba(255,255,255,.16) !important;
+                        }
                         .head1 .van-dropdown-menu__title,
                         .head1 .van-dropdown-menu__title .van-ellipsis,
-                        .van-dropdown-item .van-cell__title,
-                        .van-dropdown-item .van-cell__title span {
+                        .van-dropdown-item__content .van-cell__title,
+                        .van-dropdown-item__content .van-cell__title span {
                             color: #f3f1ed !important;
+                        }
+                        .head1 .van-dropdown-menu__title::after {
+                            border-color: transparent transparent currentColor currentColor !important;
+                            opacity: .85 !important;
                         }
                         .head1 .van-dropdown-menu__title--active,
                         .head1 .van-dropdown-menu__title--active .van-ellipsis,
@@ -2357,23 +2494,29 @@ class MainActivity : ComponentActivity() {
                         .van-dropdown-item .van-dropdown-item__icon {
                             color: $accentHex !important;
                         }
-                        :is(#div11, #div1) :is(.w-e-toolbar, .w-e-text-container, .w-e-scroll,
-                            .w-e-text, [contenteditable="true"]) {
+                        #div11, #div1,
+                        :is(#div11, #div1) :is(.w-e-toolbar, .w-e-text-container,
+                            .w-e-textarea, .w-e-scroll, .w-e-text, [contenteditable="true"]) {
                             background: #22262a !important;
                             border-color: rgba(255,255,255,.16) !important;
                             color: #f3f1ed !important;
                             caret-color: #f3f1ed !important;
                         }
-                        :is(#div11, #div1) [contenteditable="true"] :is(p, div, span, font, li, blockquote) {
+                        .content :is(#div11, #div1),
+                        :is(#div11, #div1) :is(.w-e-text-container, .w-e-textarea, .w-e-scroll) {
+                            box-shadow: none !important;
+                        }
+                        :is(#div11, #div1) [contenteditable="true"] :is(p, div, span, font, li, blockquote):not([style*="color"]) {
                             color: #f3f1ed !important;
-                            background-color: transparent !important;
                         }
                         :is(#div11, #div1) :is(.placeholder, .w-e-text-placeholder),
+                        :is(#div11, #div1) [data-placeholder]::before,
                         :is(#div11, #div1) [contenteditable="true"]::before {
                             color: #b5b9be !important;
+                            opacity: 1 !important;
                         }
-                        .btns .action .image_icon > input.file-btn {
-                            opacity: 0 !important;
+                        :is(#div11, #div1) :is(.placeholder, .w-e-text-placeholder) {
+                            background: transparent !important;
                         }
                     `;
                 }
@@ -3103,6 +3246,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         webView.saveState(outState)
         outState.putInt(STATE_SELECTED_TAB, selectedTab)
+        outState.putBoolean(STATE_STARTUP_UPDATE_CHECK_PENDING, startupUpdateCheckPending)
         super.onSaveInstanceState(outState)
     }
 
@@ -3134,6 +3278,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        postUpdateDialog?.dismiss()
+        postUpdateDialog = null
+        if (isFinishing && !isChangingConfigurations) {
+            DeviceUnlock.endTaskSession(unlockSessionTaskId)
+        }
         communityNotifications.close()
         cancelMainFrameLoadWatchdog()
         hideMobileDataWarningRunnable?.let { mobileDataWarningToast.removeCallbacks(it) }
@@ -3180,5 +3329,6 @@ class MainActivity : ComponentActivity() {
         private const val MOBILE_DATA_WARNING_VISIBLE_MS = 3500L
         private const val MAX_SIGN_AUTH_TOKEN_LENGTH = 8_192
         private const val STATE_SELECTED_TAB = "selected_tab"
+        private const val STATE_STARTUP_UPDATE_CHECK_PENDING = "startup_update_check_pending"
     }
 }

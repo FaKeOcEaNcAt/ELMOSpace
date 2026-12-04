@@ -36,8 +36,7 @@ class SplashActivity : ComponentActivity() {
         positionSplashContent()
         applyAccentColor()
         waitingForCredential = savedInstanceState?.getBoolean("waitingForCredential") ?: false
-        if (DeviceUnlock.enabled(this)) {
-            DeviceUnlock.resetAuthorization()
+        if (DeviceUnlock.requiresUnlock(this)) {
             if (!waitingForCredential) {
                 DeviceUnlock.authenticate(this, unlockSignal, {
                     waitingForCredential = true
@@ -56,7 +55,7 @@ class SplashActivity : ComponentActivity() {
             finishAffinity()
             return
         }
-        DeviceUnlock.markAuthorized()
+        DeviceUnlock.markAuthorized(this)
         continueStartup()
     }
 
