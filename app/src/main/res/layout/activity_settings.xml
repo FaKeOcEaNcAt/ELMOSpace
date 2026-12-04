@@ -57,153 +57,277 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <LinearLayout style="@style/SettingsCategoryGridRow">
-                    <LinearLayout
-                        android:id="@+id/officialSettingsCategoryRow"
-                        style="@style/SettingsCategoryTile">
-                        <ImageView
-                            style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_official_section"
-                            android:src="@drawable/ic_settings_official" />
-                        <TextView
-                            style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_official_section" />
-                    </LinearLayout>
-                    <LinearLayout
-                        android:id="@+id/securityCategoryRow"
-                        style="@style/SettingsCategoryTile">
-                        <ImageView
-                            style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_security_section"
-                            android:src="@drawable/ic_settings_security" />
-                        <TextView
-                            style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_security_section" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout style="@style/SettingsCategoryGridRow">
-                    <LinearLayout
-                        android:id="@+id/signCategoryRow"
-                        style="@style/SettingsCategoryTile">
-                        <ImageView
-                            style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_app_section"
-                            android:src="@drawable/ic_settings_sign" />
-                        <TextView
-                            style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_app_section" />
-                    </LinearLayout>
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:text="@string/settings_category_experience" />
+                <LinearLayout style="@style/SettingsCard">
                     <LinearLayout
                         android:id="@+id/displayCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_display_section"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_display" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/settings_display_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout style="@style/SettingsCategoryGridRow">
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
                     <LinearLayout
                         android:id="@+id/interactionCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_interaction_section"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_interaction" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/settings_interaction_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
                     <LinearLayout
                         android:id="@+id/networkCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_preload_section"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_network" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/settings_preload_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
+                    <LinearLayout
+                        android:id="@+id/notificationCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView
+                            style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_nav_messages" />
+                        <TextView style="@style/SettingsCategoryTitle" android:text="@string/community_notifications_settings" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <LinearLayout style="@style/SettingsCategoryGridRow">
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/settings_category_community" />
+                <LinearLayout style="@style/SettingsCard">
                     <LinearLayout
-                        android:id="@+id/permissionCategoryRow"
+                        android:id="@+id/officialSettingsCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_permission_section"
-                            android:src="@drawable/ic_settings_permission" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_official" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_permission_section" />
+                            android:text="@string/settings_official_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
                     <LinearLayout
-                        android:id="@+id/powerCategoryRow"
+                        android:id="@+id/signCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_power_section"
-                            android:src="@drawable/ic_settings_power" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_sign" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_power_section" />
+                            android:text="@string/settings_app_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout style="@style/SettingsCategoryGridRow">
-                    <LinearLayout
-                        android:id="@+id/storageCategoryRow"
-                        style="@style/SettingsCategoryTile">
-                        <ImageView
-                            style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_storage_section"
-                            android:src="@drawable/ic_settings_storage" />
-                        <TextView
-                            style="@style/SettingsCategoryTitle"
-                            android:text="@string/settings_storage_section" />
-                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
                     <LinearLayout
                         android:id="@+id/officialStoreCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/settings_official_links"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_link" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/settings_official_links" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <LinearLayout style="@style/SettingsCategoryGridRow">
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/settings_category_device" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout
+                        android:id="@+id/securityCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView
+                            style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_security" />
+                        <TextView
+                            style="@style/SettingsCategoryTitle"
+                            android:text="@string/settings_security_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
+                    <LinearLayout
+                        android:id="@+id/permissionCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView
+                            style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_permission" />
+                        <TextView
+                            style="@style/SettingsCategoryTitle"
+                            android:text="@string/settings_permission_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
+                    <LinearLayout
+                        android:id="@+id/powerCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView
+                            style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_power" />
+                        <TextView
+                            style="@style/SettingsCategoryTitle"
+                            android:text="@string/settings_power_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
+                    <LinearLayout
+                        android:id="@+id/storageCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView
+                            style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings_storage" />
+                        <TextView
+                            style="@style/SettingsCategoryTitle"
+                            android:text="@string/settings_storage_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/settings_category_information" />
+                <LinearLayout style="@style/SettingsCard">
                     <LinearLayout
                         android:id="@+id/versionCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/version_history_section"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_version" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/version_history_section" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
                     <LinearLayout
                         android:id="@+id/aboutCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
                             style="@style/SettingsCategoryIcon"
-                            android:contentDescription="@string/about_title"
+                            android:contentDescription="@null"
                             android:src="@drawable/ic_settings_about" />
                         <TextView
                             style="@style/SettingsCategoryTitle"
                             android:text="@string/about_title" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/notificationSettingsPage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:text="@string/community_notifications_section" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/communityNotificationsRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_all" />
+                        <Switch android:id="@+id/communityNotificationsSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <TextView
+                        style="@style/SettingsRowSummary"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/community_notifications_summary" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <View style="@style/SettingsDivider" />
+                        <LinearLayout android:id="@+id/communityReplyRow" style="@style/SettingsRow">
+                            <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_reply" />
+                            <Switch android:id="@+id/communityReplySwitch" style="@style/SettingsSwitch" />
+                        </LinearLayout>
+                        <View style="@style/SettingsDivider" />
+                        <LinearLayout android:id="@+id/communityLikeRow" style="@style/SettingsRow">
+                            <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_like" />
+                            <Switch android:id="@+id/communityLikeSwitch" style="@style/SettingsSwitch" />
+                        </LinearLayout>
+                        <View style="@style/SettingsDivider" />
+                        <LinearLayout android:id="@+id/communityFollowRow" style="@style/SettingsRow">
+                            <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_follow" />
+                            <Switch android:id="@+id/communityFollowSwitch" style="@style/SettingsSwitch" />
+                        </LinearLayout>
+                        <View style="@style/SettingsDivider" />
+                        <LinearLayout android:id="@+id/communityNoticeRow" style="@style/SettingsRow">
+                            <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_notice" />
+                            <Switch android:id="@+id/communityNoticeSwitch" style="@style/SettingsSwitch" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/community_background_section" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/communityBackgroundRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_background_enabled" />
+                        <Switch android:id="@+id/communityBackgroundSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <TextView
+                        style="@style/SettingsRowSummary"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/community_background_summary" />
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityBackgroundIntervalRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_background_interval" />
+                        <TextView
+                            android:id="@+id/communityBackgroundIntervalValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/nav_selected"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView
+                    style="@style/SettingsSectionTitle"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/community_notifications_system_section" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/communitySystemNotificationRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_system_settings" />
+                        <TextView style="@style/SettingsCategoryChevron" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
@@ -879,6 +1003,29 @@
                     android:layout_marginTop="18dp"
                     android:text="@string/settings_browsing_section" />
                 <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout
+                        android:id="@+id/tabletMenuSideSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+                        <LinearLayout android:id="@+id/tabletMenuSideRow" style="@style/SettingsRow">
+                            <TextView style="@style/SettingsRowTitle" android:text="@string/tablet_menu_side" />
+                            <TextView
+                                android:id="@+id/tabletMenuSideValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/nav_selected"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                        <TextView
+                            style="@style/SettingsRowSummary"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="16dp"
+                            android:text="@string/tablet_menu_side_summary" />
+                        <View style="@style/SettingsDivider" />
+                    </LinearLayout>
                     <LinearLayout android:id="@+id/bottomMenuGlassRow" style="@style/SettingsRow">
                         <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_glass" />
                         <Switch android:id="@+id/bottomMenuGlassSwitch" style="@style/SettingsSwitch" />

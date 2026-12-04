@@ -10,6 +10,7 @@ object WebConstants {
     const val SIGN_STATUS_URL = "$API_ORIGIN/community/task/sign_in_record"
     const val SIGN_IN_URL = "$API_ORIGIN/community/task/common_sign_in"
     const val MEMBER_INFO_URL = "$API_ORIGIN/community/member/info"
+    const val COMMUNITY_MESSAGES_URL = "$API_ORIGIN/community/message/list"
     const val EXCHANGE_LIST_URL = "$API_ORIGIN/community/item/exchange_list"
     const val EXCHANGE_SUBMIT_URL = "$API_ORIGIN/community/item/exchange"
     const val TOPIC_DETAIL_API_URL = "$API_ORIGIN/community/topic"

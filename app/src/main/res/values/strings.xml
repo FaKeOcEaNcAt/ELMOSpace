@@ -243,7 +243,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.1.29 Build2612030233</string>
+    <string name="version_display">V0.1.30 Build2612041434</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -256,8 +256,8 @@
     <string name="version_history">版本更新记录</string>
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
-    <item name="current_version_changelog_title" type="string">@string/changelog_v039_title</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v039_body</item>
+    <item name="current_version_changelog_title" type="string">@string/changelog_v040_title</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v040_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -296,13 +296,57 @@
     <string name="install_permission_denied">未获得安装权限，无法继续更新</string>
     <string name="start_install_update_failed">无法打开系统安装器，请手动前往 GitHub Release 下载</string>
     <string name="changelog_title">更新日志</string>
-    <string name="bottom_menu_style">底部菜单样式</string>
+    <string name="community_notifications_settings">通知管理</string>
+    <string name="community_notifications_section">社区消息</string>
+    <string name="community_notifications_all">全部社区通知</string>
+    <string name="community_notifications_summary">登录社区后，App 在前台约每分钟检查一次消息。首次检查时，已有消息不会发出提醒。</string>
+    <string name="community_background_section">后台刷新</string>
+    <string name="community_background_enabled">后台刷新社区通知</string>
+    <string name="community_background_summary">开启后可调整通知分类和后台刷新间隔。关闭后台刷新时，前台仍按已保存的分类提醒。省电策略或网络状况可能延后后台刷新。</string>
+    <string name="community_background_interval">后台刷新间隔</string>
+    <string name="community_background_minutes">%1$d 分钟</string>
+    <string name="community_background_one_day">1 天</string>
+    <string name="community_background_interval_hint">输入 1–1440 分钟</string>
+    <string name="community_background_interval_invalid">请输入 1 到 1440 之间的整数</string>
+    <string name="community_background_battery_title">可能增加电量消耗</string>
+    <string name="community_background_battery_message">设为每 %1$d 分钟刷新一次，可能增加电量消耗。是否使用这个间隔？</string>
+    <string name="community_notifications_reply">评论与回复</string>
+    <string name="community_notifications_like">获赞</string>
+    <string name="community_notifications_follow">新增粉丝</string>
+    <string name="community_notifications_notice">站内通知</string>
+    <string name="community_notifications_system_section">系统通知</string>
+    <string name="community_notifications_system_settings">管理 App 的系统通知</string>
+    <string name="community_notifications_permission_message">允许艾莫空间发送系统通知，以接收已开启的社区消息提醒。</string>
+    <plurals name="community_notification_reply">
+        <item quantity="other">有 %d 条新的评论或回复</item>
+    </plurals>
+    <plurals name="community_notification_like">
+        <item quantity="other">收到 %d 条新的点赞消息</item>
+    </plurals>
+    <plurals name="community_notification_follow">
+        <item quantity="other">收到 %d 条新的关注消息</item>
+    </plurals>
+    <plurals name="community_notification_notice">
+        <item quantity="other">有 %d 条新的站内通知</item>
+    </plurals>
+    <string name="bottom_menu_style">菜单样式</string>
+    <string name="settings_category_experience">浏览体验</string>
+    <string name="settings_category_community">社区服务</string>
+    <string name="settings_category_device">设备与数据</string>
+    <string name="settings_category_information">应用信息</string>
+    <string name="settings_category_chevron">›</string>
+    <string name="tablet_menu_side">平板侧栏位置</string>
+    <string name="tablet_menu_left">左侧</string>
+    <string name="tablet_menu_right">右侧</string>
+    <string name="tablet_menu_side_summary">仅在平板横屏时生效。</string>
     <string name="bottom_menu_classic">经典样式</string>
     <string name="bottom_menu_floating">新样式</string>
     <string name="bottom_menu_slide">菜单滑行选择</string>
-    <string name="bottom_menu_slide_summary">在底栏横向滑动，松手时切换到高亮的菜单。</string>
+    <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
-    <string name="bottom_menu_glass_summary">为新样式底栏及滑行高亮添加半透明玻璃质感。</string>
+    <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v040_title">V0.1.30 Build2612041434</string>
+    <string name="changelog_v040_body">• 设置首页改为分组列表，更容易找到常用选项。\n• 平板横屏新增悬浮侧栏，支持左右切换和上下滑行选菜单。\n• 新增通知管理，可统一开关社区通知，也可分别管理评论与回复、获赞、新增粉丝和站内通知。\n• 社区通知支持后台刷新，间隔可设为 1 分钟到 1 天，选择 5 分钟或更短时会提示可能增加电量消耗。</string>
     <string name="changelog_v039_title">V0.1.29 Build2612030233</string>
     <string name="changelog_v039_body">• 底部菜单新增经典与悬浮样式切换。悬浮底栏下方可继续显示网页内容。\n• 新增菜单滑行选择和液态玻璃效果开关，可按喜好调整底栏交互与外观。\n• 优化贴文正文、发布页和登录页的深色显示，改善文字对比度与表单排版。\n• 恢复发布页附件按钮的图标，并提亮“我的”页面右上角设置图标。</string>
     <string name="changelog_v038_title">V0.1.28 Build2612020036</string>

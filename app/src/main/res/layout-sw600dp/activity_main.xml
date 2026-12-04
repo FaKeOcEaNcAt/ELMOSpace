@@ -6,7 +6,7 @@
     android:background="@color/app_background"
     android:orientation="horizontal">
 
-    <LinearLayout
+    <com.profans.elmospace.BottomMenuView
         android:id="@+id/bottomNavigation"
         android:layout_width="@dimen/main_nav_rail_width"
         android:layout_height="match_parent"
@@ -145,7 +145,7 @@
                 android:textColor="@color/nav_item_tint"
                 android:textSize="11sp" />
         </LinearLayout>
-    </LinearLayout>
+    </com.profans.elmospace.BottomMenuView>
 
     <View
         android:id="@+id/bottomDivider"

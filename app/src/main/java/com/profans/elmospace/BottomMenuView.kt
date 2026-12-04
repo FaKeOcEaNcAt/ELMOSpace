@@ -25,6 +25,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         private set
 
     private val density = resources.displayMetrics.density
+    val isSideRail: Boolean get() = orientation == VERTICAL
     val floatingClearanceCssPx: Int
         get() {
             val params = layoutParams as FrameLayout.LayoutParams
@@ -40,7 +41,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private var startY = 0f
     private var dragging = false
     private var candidate: View? = null
-    private var shadowX = 0f
+    private var shadowPosition = 0f
 
     fun applySettings(floating: Boolean, slide: Boolean, glassEnabled: Boolean, dark: Boolean, accent: Int) {
         resetGesture()
@@ -60,20 +61,39 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
                 setStroke(dp(1), if (dark) 0x60FFFFFF else 0xEEFFFFFF.toInt())
             }
             floating -> ContextCompat.getDrawable(context, R.drawable.bg_floating_navigation)
+            isSideRail -> ContextCompat.getDrawable(context, R.color.nav_background)
             else -> ContextCompat.getDrawable(context, R.drawable.bg_classic_navigation)
         }
         val itemBackground = if (floating) R.drawable.bg_floating_navigation_item else classicRipple.resourceId
-        for (index in 0 until childCount) getChildAt(index).setBackgroundResource(itemBackground)
-        setPadding(dp(if (floating) 6 else 0), dp(if (floating) 6 else 5),
-            dp(if (floating) 6 else 0), dp(if (floating) 6 else 4))
-        layoutParams = (layoutParams as FrameLayout.LayoutParams).apply {
-            height = if (floating) resources.getDimensionPixelSize(R.dimen.main_floating_nav_height)
-                else dp(CLASSIC_HEIGHT_DP)
-            gravity = Gravity.BOTTOM
-            leftMargin = dp(if (floating) 16 else 0)
-            rightMargin = leftMargin
-            topMargin = 0
-            bottomMargin = dp(if (floating) 10 else 0)
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            child.setBackgroundResource(itemBackground)
+            if (isSideRail) child.layoutParams = (child.layoutParams as LayoutParams).apply {
+                height = if (floating) 0 else dp(72)
+                weight = if (floating) 1f else 0f
+            }
+        }
+        if (isSideRail) {
+            val margin = dp(if (floating) 8 else 0)
+            val width = resources.getDimensionPixelSize(R.dimen.main_nav_rail_width)
+            setPadding(dp(if (floating) 5 else 0), dp(if (floating) 8 else 18),
+                dp(if (floating) 5 else 0), dp(if (floating) 8 else 18))
+            layoutParams = (layoutParams as LayoutParams).apply {
+                this.width = width - 2 * margin
+                setMargins(margin, margin, margin, margin)
+            }
+        } else {
+            setPadding(dp(if (floating) 6 else 0), dp(if (floating) 6 else 5),
+                dp(if (floating) 6 else 0), dp(if (floating) 6 else 4))
+            layoutParams = (layoutParams as FrameLayout.LayoutParams).apply {
+                height = if (floating) resources.getDimensionPixelSize(R.dimen.main_floating_nav_height)
+                    else dp(CLASSIC_HEIGHT_DP)
+                gravity = Gravity.BOTTOM
+                leftMargin = dp(if (floating) 16 else 0)
+                rightMargin = leftMargin
+                topMargin = 0
+                bottomMargin = dp(if (floating) 10 else 0)
+            }
         }
         glow.shader = RadialGradient(
             0f, 0f, 1f,
@@ -105,13 +125,15 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
                     val x = event.getX(index)
                     val dx = abs(x - startX)
                     val dy = abs(event.getY(index) - startY)
-                    if (dx > touchSlop && dx > dy) {
+                    val along = if (isSideRail) dy else dx
+                    val across = if (isSideRail) dx else dy
+                    if (along > touchSlop && along > across) {
                         dragging = true
                         parent?.requestDisallowInterceptTouchEvent(true)
-                        moveSelection(x)
+                        moveSelection(axis(x, event.getY(index)))
                         return true
                     }
-                    if (dy > touchSlop) resetGesture()
+                    if (across > touchSlop) resetGesture()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
@@ -127,12 +149,12 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
             return true
         }
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> moveSelection(event.getX(index))
+            MotionEvent.ACTION_MOVE -> moveSelection(axis(event.getX(index), event.getY(index)))
             MotionEvent.ACTION_UP -> {
                 val x = event.getX(index)
                 val y = event.getY(index)
-                val target = if (x in 0f..width.toFloat() && y in -touchSlop.toFloat()..(height + touchSlop).toFloat()) {
-                    nearestItem(x)
+                val target = if (x in 0f..width.toFloat() && y in 0f..height.toFloat()) {
+                    nearestItem(axis(x, y))
                 } else {
                     null
                 }
@@ -146,17 +168,18 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
 
     override fun dispatchDraw(canvas: Canvas) {
         candidate?.takeIf { dragging }?.let { item ->
-            val centerY = (item.top + item.bottom) / 2f
+            val centerX = if (isSideRail) (item.left + item.right) / 2f else shadowPosition
+            val centerY = if (isSideRail) shadowPosition else (item.top + item.bottom) / 2f
             if (glass) {
                 val halfWidth = item.width * .45f
                 val halfHeight = item.height * .43f
                 val radius = halfHeight
                 lens.style = Paint.Style.FILL
-                canvas.drawRoundRect(shadowX - halfWidth, centerY - halfHeight,
-                    shadowX + halfWidth, centerY + halfHeight, radius, radius, lens)
+                canvas.drawRoundRect(centerX - halfWidth, centerY - halfHeight,
+                    centerX + halfWidth, centerY + halfHeight, radius, radius, lens)
             }
             canvas.save()
-            canvas.translate(shadowX, centerY)
+            canvas.translate(centerX, centerY)
             canvas.scale(item.width * .67f, item.height * .55f)
             canvas.drawCircle(0f, 0f, 1f, glow)
             canvas.restore()
@@ -170,7 +193,12 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     }
 
     private fun childAt(x: Float, y: Float): View? =
-        nearestItem(x)?.takeIf { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
+        nearestItem(axis(x, y))?.takeIf { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }
+
+    private fun axis(x: Float, y: Float): Float = if (isSideRail) y else x
+
+    private fun centerOf(item: View): Float =
+        axis((item.left + item.right) / 2f, (item.top + item.bottom) / 2f)
 
     private fun nearestItem(x: Float): View? {
         var nearest: View? = null
@@ -178,7 +206,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         for (index in 0 until childCount) {
             val item = getChildAt(index)
             if (item.visibility != VISIBLE || !item.isEnabled) continue
-            val offset = abs(x - (item.left + item.right) / 2f)
+            val offset = abs(x - centerOf(item))
             if (offset < distance) {
                 nearest = item
                 distance = offset
@@ -190,10 +218,11 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private fun moveSelection(x: Float) {
         val item = nearestItem(x) ?: return
         candidate = item
-        val center = (item.left + item.right) / 2f
-        val delta = (x - center).coerceIn(-item.width / 2f, item.width / 2f)
-        val snapRange = item.width * .2f
-        shadowX = center + if (abs(delta) <= snapRange) 0f else {
+        val center = centerOf(item)
+        val size = if (isSideRail) item.height else item.width
+        val delta = (x - center).coerceIn(-size / 2f, size / 2f)
+        val snapRange = size * .2f
+        shadowPosition = center + if (abs(delta) <= snapRange) 0f else {
             (abs(delta) - snapRange) * if (delta < 0) -1.4f else 1.4f
         }
         invalidate()

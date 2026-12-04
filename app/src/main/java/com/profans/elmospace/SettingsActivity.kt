@@ -55,7 +55,6 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var settingsTitle: TextView
     private lateinit var settingsContent: LinearLayout
     private lateinit var settingsContentScroll: ScrollView
-    private lateinit var settingsCategoryPage: LinearLayout
     private val settingsPages = mutableMapOf<SettingsPage, View>()
     private var currentSettingsPage = SettingsPage.CATEGORIES
     private var settingsPageTransitionRunning = false
@@ -145,6 +144,9 @@ class SettingsActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        if (granted && AppPreferences.isCommunityBackgroundEnabled(this)) {
+            CommunityRefreshJob.reconfigure(this)
+        }
         if (runTestAfterNotificationPermission) {
             runTestAfterNotificationPermission = false
             if (granted) {
@@ -167,9 +169,7 @@ class SettingsActivity : ComponentActivity() {
         settingsTitle = findViewById(R.id.settingsTitle)
         settingsContent = findViewById(R.id.settingsContent)
         settingsContentScroll = findViewById(R.id.settingsContentScroll)
-        settingsCategoryPage = findViewById(R.id.settingsCategoryPage)
         applyTabletContentWidthWhenReady()
-        applyTabletCategoryGridIfNeeded()
         initializeSettingsPages()
 
         scheduledSwitch = findViewById(R.id.scheduledSignSwitch)
@@ -237,6 +237,7 @@ class SettingsActivity : ComponentActivity() {
         })
 
         bindSettingsCategoryNavigation()
+        bindCommunityNotificationSettings()
         findViewById<View>(R.id.privacyRow).setOnClickListener { openOfficialPath("/m/priSet") }
         findViewById<View>(R.id.feedbackRow).setOnClickListener { openOfficialPath("/m/feedback") }
         findViewById<View>(R.id.logoutRow).setOnClickListener {
@@ -608,39 +609,6 @@ class SettingsActivity : ComponentActivity() {
         settingsContent.layoutParams = params
     }
 
-    private fun applyTabletCategoryGridIfNeeded() {
-        if (!WindowLayout.isTabletLayout(this)) return
-        val tiles = settingsCategoryDefinitions().map { findViewById<View>(it.rowId) }
-        tiles.forEach { tile ->
-            (tile.parent as? ViewGroup)?.removeView(tile)
-        }
-        settingsCategoryPage.removeAllViews()
-        tiles.chunked(TABLET_SETTINGS_GRID_COLUMNS).forEach { rowTiles ->
-            val row = LinearLayout(this).apply {
-                setBaselineAligned(false)
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-            rowTiles.forEach { tile ->
-                val sourceParams = tile.layoutParams as? LinearLayout.LayoutParams
-                tile.layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    sourceParams?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                ).apply {
-                    leftMargin = sourceParams?.leftMargin ?: 0
-                    topMargin = sourceParams?.topMargin ?: 0
-                    rightMargin = sourceParams?.rightMargin ?: 0
-                    bottomMargin = sourceParams?.bottomMargin ?: 0
-                }
-                row.addView(tile)
-            }
-            settingsCategoryPage.addView(row)
-        }
-    }
 
     private fun initializeSettingsPages() {
         SettingsPage.values().forEach { page ->
@@ -663,6 +631,7 @@ class SettingsActivity : ComponentActivity() {
         SettingsCategoryDefinition(R.id.displayCategoryRow, SettingsPage.DISPLAY),
         SettingsCategoryDefinition(R.id.interactionCategoryRow, SettingsPage.INTERACTION),
         SettingsCategoryDefinition(R.id.networkCategoryRow, SettingsPage.NETWORK),
+        SettingsCategoryDefinition(R.id.notificationCategoryRow, SettingsPage.NOTIFICATIONS),
         SettingsCategoryDefinition(R.id.permissionCategoryRow, SettingsPage.PERMISSION),
         SettingsCategoryDefinition(R.id.powerCategoryRow, SettingsPage.POWER),
         SettingsCategoryDefinition(R.id.storageCategoryRow, SettingsPage.STORAGE),
@@ -931,6 +900,19 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun bindBottomMenuSettings() {
+        if (WindowLayout.isTabletDevice(this)) {
+            findViewById<View>(R.id.tabletMenuSideSection).visibility = View.VISIBLE
+            val sideLabels = arrayOf(getString(R.string.tablet_menu_left), getString(R.string.tablet_menu_right))
+            val sideValue = findViewById<TextView>(R.id.tabletMenuSideValue)
+            fun sideIndex() = if (AppPreferences.isTabletMenuOnRight(this)) 1 else 0
+            sideValue.text = sideLabels[sideIndex()]
+            findViewById<View>(R.id.tabletMenuSideRow).setOnClickListener {
+                showModernOptionPicker(R.string.tablet_menu_side, sideLabels, sideIndex()) { index ->
+                    AppPreferences.setTabletMenuOnRight(this, index == 1)
+                    sideValue.text = sideLabels[index]
+                }
+            }
+        }
         val labels = arrayOf(getString(R.string.bottom_menu_classic), getString(R.string.bottom_menu_floating))
         val value = findViewById<TextView>(R.id.bottomMenuStyleValue)
         fun updateStyleLabel() {
@@ -1963,6 +1945,137 @@ class SettingsActivity : ComponentActivity() {
             hasRuntimePermission(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
+    private fun bindCommunityNotificationSettings() {
+        val master = findViewById<Switch>(R.id.communityNotificationsSwitch)
+        val background = findViewById<Switch>(R.id.communityBackgroundSwitch)
+        val backgroundRow = findViewById<View>(R.id.communityBackgroundRow)
+        val intervalRow = findViewById<View>(R.id.communityBackgroundIntervalRow)
+        val categoryControls = mutableListOf<View>()
+        master.isChecked = AppPreferences.areCommunityNotificationsEnabled(this)
+        if (!master.isChecked && AppPreferences.isCommunityBackgroundEnabled(this)) {
+            AppPreferences.setCommunityBackgroundEnabled(this, false)
+            CommunityRefreshJob.reconfigure(this)
+        }
+        background.isChecked = AppPreferences.isCommunityBackgroundEnabled(this)
+
+        fun updateControls() {
+            backgroundRow.isEnabled = master.isChecked
+            backgroundRow.alpha = if (master.isChecked) 1f else 0.45f
+            background.isEnabled = master.isChecked
+            val enabled = master.isChecked && background.isChecked
+            intervalRow.isEnabled = enabled
+            intervalRow.alpha = if (enabled) 1f else 0.45f
+            categoryControls.forEach { control ->
+                control.isEnabled = enabled
+                if (control !is Switch) control.alpha = if (enabled) 1f else 0.45f
+            }
+        }
+
+        master.setOnCheckedChangeListener { _, checked ->
+            AppPreferences.setCommunityNotificationsEnabled(this, checked)
+            if (!checked) background.isChecked = false
+            updateControls()
+            CommunityNotificationMonitor.resetBaseline(this)
+            CommunityRefreshJob.reconfigure(this)
+            if (checked) {
+                CommunityNotificationMonitor.createChannels(this)
+                showNotificationPermissionDialogIfNeeded(R.string.community_notifications_permission_message)
+            }
+        }
+        findViewById<View>(R.id.communityNotificationsRow).setOnClickListener { master.toggle() }
+
+        fun bindType(type: CommunityMessageType, rowId: Int, switchId: Int) {
+            val toggle = findViewById<Switch>(switchId)
+            val row = findViewById<View>(rowId)
+            categoryControls.add(row)
+            categoryControls.add(toggle)
+            toggle.isChecked = AppPreferences.isCommunityNotificationTypeEnabled(this, type)
+            toggle.setOnCheckedChangeListener { _, checked ->
+                AppPreferences.setCommunityNotificationTypeEnabled(this, type, checked)
+                CommunityNotificationMonitor.resetBaseline(this, type)
+                CommunityRefreshJob.reconfigure(this)
+            }
+            row.setOnClickListener { toggle.toggle() }
+        }
+        bindType(CommunityMessageType.REPLY, R.id.communityReplyRow, R.id.communityReplySwitch)
+        bindType(CommunityMessageType.LIKE, R.id.communityLikeRow, R.id.communityLikeSwitch)
+        bindType(CommunityMessageType.FOLLOW, R.id.communityFollowRow, R.id.communityFollowSwitch)
+        bindType(CommunityMessageType.NOTICE, R.id.communityNoticeRow, R.id.communityNoticeSwitch)
+        background.setOnCheckedChangeListener { _, checked ->
+            AppPreferences.setCommunityBackgroundEnabled(this, checked)
+            updateControls()
+            CommunityRefreshJob.reconfigure(this)
+        }
+        backgroundRow.setOnClickListener { background.toggle() }
+        updateControls()
+        val intervalValue = findViewById<TextView>(R.id.communityBackgroundIntervalValue)
+        fun updateIntervalValue() {
+            val minutes = AppPreferences.getCommunityRefreshMinutes(this)
+            intervalValue.text = if (minutes == AppPreferences.COMMUNITY_REFRESH_MAX_MINUTES) {
+                getString(R.string.community_background_one_day)
+            } else {
+                getString(R.string.community_background_minutes, minutes)
+            }
+        }
+        updateIntervalValue()
+        intervalRow.setOnClickListener {
+            showCommunityIntervalDialog {
+                updateIntervalValue()
+                CommunityRefreshJob.reconfigure(this)
+            }
+        }
+        findViewById<View>(R.id.communitySystemNotificationRow).setOnClickListener {
+            CommunityNotificationMonitor.createChannels(this)
+            openNotificationSettings()
+        }
+    }
+
+    private fun showCommunityIntervalDialog(onSaved: () -> Unit) {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+            hint = getString(R.string.community_background_interval_hint)
+            setText(AppPreferences.getCommunityRefreshMinutes(this@SettingsActivity).toString())
+            selectAll()
+        }
+        val container = FrameLayout(this).apply {
+            setPadding(24.dp(), 8.dp(), 24.dp(), 0)
+            addView(input, FrameLayout.LayoutParams(-1, -2))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.community_background_interval)
+            .setView(container)
+            .setNegativeButton(R.string.permission_cancel, null)
+            .setPositiveButton(R.string.permission_confirm, null)
+            .show()
+        tintDialogButtons(dialog)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val minutes = input.text.toString().toIntOrNull()
+            if (minutes == null ||
+                minutes !in AppPreferences.COMMUNITY_REFRESH_MIN_MINUTES..AppPreferences.COMMUNITY_REFRESH_MAX_MINUTES
+            ) {
+                input.error = getString(R.string.community_background_interval_invalid)
+                return@setOnClickListener
+            }
+            fun save() {
+                AppPreferences.setCommunityRefreshMinutes(this, minutes)
+                onSaved()
+            }
+            dialog.dismiss()
+            if (minutes <= 5) {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.community_background_battery_title)
+                    .setMessage(getString(R.string.community_background_battery_message, minutes))
+                    .setNegativeButton(R.string.permission_cancel, null)
+                    .setPositiveButton(R.string.permission_confirm) { _, _ -> save() }
+                    .show()
+                    .also { tintDialogButtons(it) }
+            } else {
+                save()
+            }
+        }
+    }
+
     private fun openNotificationSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startActivity(
@@ -1991,13 +2104,15 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun showNotificationPermissionDialogIfNeeded() {
+    private fun showNotificationPermissionDialogIfNeeded(
+        @StringRes messageRes: Int = R.string.notification_permission_message
+    ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (hasNotificationPermission()) return
 
         AlertDialog.Builder(this)
             .setTitle(R.string.notification_permission_title)
-            .setMessage(R.string.notification_permission_message)
+            .setMessage(messageRes)
             .setPositiveButton(R.string.permission_confirm) { _, _ ->
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -2151,6 +2266,7 @@ class SettingsActivity : ComponentActivity() {
         DISPLAY(R.string.settings_display_section, R.id.displaySettingsPage),
         INTERACTION(R.string.settings_interaction_section, R.id.interactionSettingsPage),
         NETWORK(R.string.settings_preload_section, R.id.networkSettingsPage),
+        NOTIFICATIONS(R.string.community_notifications_settings, R.id.notificationSettingsPage),
         PERMISSION(R.string.settings_permission_section, R.id.permissionSettingsPage),
         POWER(R.string.settings_power_section, R.id.powerSettingsPage),
         STORAGE(R.string.settings_storage_section, R.id.storageSettingsPage),
@@ -2164,7 +2280,6 @@ class SettingsActivity : ComponentActivity() {
         private const val SETTINGS_PAGE_FADED_ALPHA = 0.72f
         private const val SETTINGS_PAGE_OUT_DURATION_MS = 90L
         private const val SETTINGS_PAGE_IN_DURATION_MS = 150L
-        private const val TABLET_SETTINGS_GRID_COLUMNS = 4
         private const val LIKE_EFFECT_PREVIEW_INTERVAL_MS = 1000L
         private const val LIKE_EFFECT_BASE_SCALE = 2.5f
         private const val LIKE_EFFECT_DETAIL_SIZE_RATIO = 0.0533333333f

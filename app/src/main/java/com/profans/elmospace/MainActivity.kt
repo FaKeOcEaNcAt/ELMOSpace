@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mobileDataWarningToast: TextView
     private lateinit var navItems: List<View>
     private lateinit var tabletParallelBrowser: TabletParallelBrowserController
+    private lateinit var communityNotifications: CommunityNotificationMonitor
 
     private var selectedTab = TAB_HOME
     private var pendingRootTab: Int? = null
@@ -169,7 +170,8 @@ class MainActivity : ComponentActivity() {
         }
 
         val restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null
-        if (!restored) {
+        val openedMessages = openCommunityMessageIntent(intent)
+        if (!openedMessages && !restored) {
             val initialTargetUrl = getTrustedIntentTarget(intent)
             if (initialTargetUrl != null) {
                 prepareIntentNavigation(intent, initialTargetUrl)
@@ -177,7 +179,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 webView.loadUrl(HOME_URL)
             }
-        } else if (selectedTab in setOf(TAB_FOLLOW, TAB_MESSAGES, TAB_MINE)) {
+        } else if (!openedMessages && selectedTab in setOf(TAB_FOLLOW, TAB_MESSAGES, TAB_MINE)) {
             // Vue 的根页内部 Tab 不属于 WebView 历史，Activity 重建后需要主动恢复。
             pendingRootTab = selectedTab
             webView.post { clickWebNavItem(selectedTab, CLICK_RETRY_COUNT) }
@@ -198,10 +200,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (openCommunityMessageIntent(intent)) return
         val targetUrl = getTrustedIntentTarget(intent) ?: return
         closeTabletDetailPane()
         prepareIntentNavigation(intent, targetUrl)
         webView.loadUrl(targetUrl)
+    }
+
+    private fun openCommunityMessageIntent(intent: Intent): Boolean {
+        if (intent.action != CommunityNotificationMonitor.ACTION_OPEN_MESSAGES) return false
+        intent.action = null
+        openRootTab(TAB_MESSAGES)
+        return true
     }
 
     private fun prepareIntentNavigation(intent: Intent, targetUrl: String) {
@@ -233,6 +243,8 @@ class MainActivity : ComponentActivity() {
         openingNativeSettings = false
         openingBrowsingHistory = false
         AppUpdateUi.resumePendingInstallIfAllowed(this)
+        CommunityRefreshJob.setCommunityVisible(this, true)
+        communityNotifications.start()
         if (::webView.isInitialized) {
             applyBottomMenuSettings()
             applyAccentColor()
@@ -256,8 +268,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        communityNotifications.stop()
+        CommunityRefreshJob.setCommunityVisible(this, false)
+        super.onPause()
+    }
+
     private fun bindViews() {
         webView = findViewById(R.id.webView)
+        communityNotifications = CommunityNotificationMonitor(this, webView)
         contentFrame = findViewById(R.id.contentFrame)
         bottomNavigation = findViewById(R.id.bottomNavigation)
         bottomDivider = findViewById(R.id.bottomDivider)
@@ -489,6 +508,7 @@ class MainActivity : ComponentActivity() {
             injectThreadShareInterceptor(url)
             injectBrowsingHistoryCollector(url)
             syncSignAuthToken()
+            communityNotifications.refresh()
             finishOfficialFeatureTransitionIfNeeded(url)
             finishThreadForwardTransitionIfNeeded(url)
 
@@ -951,13 +971,39 @@ class MainActivity : ComponentActivity() {
             dark = appliedDarkMode,
             accent = AppAccentColor.color(this)
         )
+        if (menu.isSideRail) {
+            positionTabletRail(menu)
+            updateRailDivider(menu.visibility)
+        }
         updateBottomMenuContentInset()
+    }
+
+    private fun positionTabletRail(menu: BottomMenuView) {
+        val root = menu.parent as LinearLayout
+        val divider = bottomDivider ?: return
+        val atEnd = AppPreferences.isTabletMenuOnRight(this) xor
+            (root.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+        if ((root.indexOfChild(menu) > root.indexOfChild(contentFrame)) == atEnd) return
+        root.removeView(menu)
+        root.removeView(divider)
+        if (atEnd) {
+            root.addView(divider)
+            root.addView(menu)
+        } else {
+            root.addView(menu, 0)
+            root.addView(divider, 1)
+        }
+    }
+
+    private fun updateRailDivider(visibility: Int) {
+        val floating = (bottomNavigation as? BottomMenuView)?.isFloating == true
+        bottomDivider?.visibility = if (floating) View.GONE else visibility
     }
 
     private fun setBottomMenuVisibility(visibility: Int) {
         val changed = bottomNavigation.visibility != visibility
         bottomNavigation.visibility = visibility
-        bottomDivider?.visibility = visibility
+        updateRailDivider(visibility)
         if (changed) {
             updateBottomMenuContentInset()
             if (isRootUrl(webView.url)) injectHideWebNavCss()
@@ -2711,6 +2757,7 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(
             """
             (function() {
+                if (location.origin !== '${WebConstants.SITE_ORIGIN}') return;
                 const bridge = window.$JS_BRIDGE_NAME;
                 if (!bridge) return;
                 const token = localStorage.getItem('key') || '';
@@ -2750,7 +2797,7 @@ class MainActivity : ComponentActivity() {
     private fun injectHideWebNavCss() {
         if (!isRootUrl(webView.url)) return
         val menu = bottomNavigation as? BottomMenuView
-        val clearance = if (menu?.isFloating == true && menu.visibility == View.VISIBLE) {
+        val clearance = if (menu?.isFloating == true && !menu.isSideRail && menu.visibility == View.VISIBLE) {
             menu.floatingClearanceCssPx
         } else {
             0
@@ -3087,6 +3134,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        communityNotifications.close()
         cancelMainFrameLoadWatchdog()
         hideMobileDataWarningRunnable?.let { mobileDataWarningToast.removeCallbacks(it) }
         signRefreshNoticeDialog?.dismiss()

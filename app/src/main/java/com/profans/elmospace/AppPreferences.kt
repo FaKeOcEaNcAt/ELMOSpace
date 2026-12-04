@@ -16,6 +16,12 @@ import javax.crypto.spec.GCMParameterSpec
 
 object AppPreferences {
     private const val FILE_NAME = "app_settings"
+    private const val KEY_COMMUNITY_NOTIFICATIONS = "community_notifications"
+    private const val KEY_COMMUNITY_BACKGROUND = "community_background"
+    private const val KEY_COMMUNITY_INTERVAL = "community_background_minutes"
+    const val COMMUNITY_REFRESH_MIN_MINUTES = 1
+    const val COMMUNITY_REFRESH_MAX_MINUTES = 1440
+    private const val KEY_COMMUNITY_NOTIFICATION_TYPES = "community_notification_types"
     private const val KEY_AUTO_SIGN_IN = "auto_sign_in"
     private const val KEY_REFRESH_HOME_AFTER_SIGN_IN = "refresh_home_after_sign_in"
     private const val KEY_SIGN_REFRESH_NOTICE_ACKNOWLEDGED =
@@ -49,6 +55,7 @@ object AppPreferences {
     private const val KEY_FLOATING_BOTTOM_MENU = "floating_bottom_menu"
     private const val KEY_BOTTOM_MENU_SLIDE = "bottom_menu_slide"
     private const val KEY_BOTTOM_MENU_GLASS = "bottom_menu_glass"
+    private const val KEY_TABLET_MENU_RIGHT = "tablet_menu_right"
     private const val KEY_ACCENT_COLOR_MODE = "accent_color_mode"
     private const val KEY_ACCENT_COLOR = "accent_color"
     private const val KEY_ENHANCED_LIKE_INTERACTION = "enhanced_like_interaction"
@@ -319,6 +326,39 @@ object AppPreferences {
     fun isFloatingBottomMenuEnabled(context: Context) =
         preferences(context).getBoolean(KEY_FLOATING_BOTTOM_MENU, true)
 
+    fun areCommunityNotificationsEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_COMMUNITY_NOTIFICATIONS, false)
+
+    fun isCommunityBackgroundEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_COMMUNITY_BACKGROUND, false)
+
+    fun setCommunityBackgroundEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_COMMUNITY_BACKGROUND, enabled).apply()
+    }
+
+    fun getCommunityRefreshMinutes(context: Context) =
+        preferences(context).getInt(KEY_COMMUNITY_INTERVAL, 60)
+            .coerceIn(COMMUNITY_REFRESH_MIN_MINUTES, COMMUNITY_REFRESH_MAX_MINUTES)
+
+    fun setCommunityRefreshMinutes(context: Context, minutes: Int) {
+        require(minutes in COMMUNITY_REFRESH_MIN_MINUTES..COMMUNITY_REFRESH_MAX_MINUTES)
+        preferences(context).edit().putInt(KEY_COMMUNITY_INTERVAL, minutes).apply()
+    }
+
+    fun setCommunityNotificationsEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_COMMUNITY_NOTIFICATIONS, enabled).apply()
+    }
+
+    fun isCommunityNotificationTypeEnabled(context: Context, type: CommunityMessageType) =
+        preferences(context).getInt(KEY_COMMUNITY_NOTIFICATION_TYPES, -1) and type.flag != 0
+
+    fun setCommunityNotificationTypeEnabled(context: Context, type: CommunityMessageType, enabled: Boolean) {
+        val prefs = preferences(context)
+        val previous = prefs.getInt(KEY_COMMUNITY_NOTIFICATION_TYPES, -1)
+        val updated = if (enabled) previous or type.flag else previous and type.flag.inv()
+        prefs.edit().putInt(KEY_COMMUNITY_NOTIFICATION_TYPES, updated).apply()
+    }
+
     fun setFloatingBottomMenuEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(KEY_FLOATING_BOTTOM_MENU, enabled).apply()
     }
@@ -332,6 +372,13 @@ object AppPreferences {
 
     fun isBottomMenuGlassEnabled(context: Context) =
         preferences(context).getBoolean(KEY_BOTTOM_MENU_GLASS, false)
+
+    fun isTabletMenuOnRight(context: Context) =
+        preferences(context).getBoolean(KEY_TABLET_MENU_RIGHT, false)
+
+    fun setTabletMenuOnRight(context: Context, right: Boolean) {
+        preferences(context).edit().putBoolean(KEY_TABLET_MENU_RIGHT, right).apply()
+    }
 
     fun setBottomMenuGlassEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(KEY_BOTTOM_MENU_GLASS, enabled).apply()
