@@ -254,16 +254,7 @@ class MainActivity : ComponentActivity() {
             applyAccentColor()
             injectDarkModeStyles(webView.url)
             injectEnhancedLikeInteraction(webView.url)
-            if (isParallelBrowsingActive()) {
-                if (selectedTab == TAB_HOME && isRootUrl(webView.url)) {
-                    injectTabletThreadSplitInterceptor()
-                }
-            } else {
-                destroyTabletDetailPane()
-            }
-            if (selectedTab != TAB_HOME || !isParallelBrowsingActive()) {
-                removeTabletThreadSplitInterceptor()
-            }
+            syncTabletBrowsingMode()
             if (isRootUrl(webView.url)) {
                 injectHideWebNavCss()
                 injectFeedImagePreloader()
@@ -285,7 +276,13 @@ class MainActivity : ComponentActivity() {
         }
         postUpdateDialog = AlertDialog.Builder(this)
             .setTitle(R.string.post_update_notice_title)
-            .setMessage(getString(R.string.post_update_notice_message, getString(R.string.version_display)))
+            .setMessage(
+                getString(
+                    R.string.post_update_notice_message,
+                    getString(R.string.current_version_changelog_title),
+                    getString(R.string.current_version_changelog_body)
+                )
+            )
             .setCancelable(false)
             .setNegativeButton(R.string.post_update_view_changelog) { _, _ ->
                 PostUpdateNotice.acknowledge(this, version)
@@ -338,12 +335,16 @@ class MainActivity : ComponentActivity() {
             errorOverlay = errorOverlay,
             bridgeName = JS_BRIDGE_NAME,
             isActive = ::isParallelBrowsingActive,
+            onSpaceChanged = ::syncTabletBrowsingMode,
+            onDetailVisibilityChanged = ::injectHideWebNavCss,
             configureWebViewSettings = ::configureWebViewSettings,
             createDetailWebViewClient = ::createTabletDetailWebViewClient,
             createDetailWebChromeClient = ::createDetailWebChromeClient,
             createBridge = { NativeUiBridge() }
         )
-        tabletParallelBrowser.attachLayoutListener()
+        if ((bottomNavigation as? BottomMenuView)?.isSideRail == true) {
+            tabletParallelBrowser.prepareTabletLayout()
+        }
     }
 
     private fun showMobileDataWarningIfNeeded() {
@@ -428,7 +429,7 @@ class MainActivity : ComponentActivity() {
         configureWebViewSettings(webView)
         webView.webViewClient = createWebViewClient()
         webView.webChromeClient = createMainWebChromeClient()
-        webView.addJavascriptInterface(NativeUiBridge(), JS_BRIDGE_NAME)
+        webView.addJavascriptInterface(NativeUiBridge(allowTabletRouting = true), JS_BRIDGE_NAME)
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.app_background))
     }
 
@@ -448,15 +449,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setupTabletDetailPaneIfNeeded() = tabletParallelBrowser.setupIfNeeded()
-
     private fun isParallelBrowsingActive(): Boolean {
         return WindowLayout.isTabletLandscapeLayout(this) &&
-            WindowLayout.hasParallelBrowsingSpace(this) &&
+            (bottomNavigation as? BottomMenuView)?.isSideRail == true &&
+            tabletParallelBrowser.hasMeasuredSpace() &&
             AppPreferences.isParallelBrowsingEnabled(this)
     }
 
+    private fun syncTabletBrowsingMode() {
+        val active = isParallelBrowsingActive()
+        if (!active) closeTabletDetailPane()
+        if (active && selectedTab == TAB_HOME) injectTabletThreadSplitInterceptor()
+        else removeTabletThreadSplitInterceptor()
+    }
+
     private fun configureBottomNavigation() {
+        (bottomNavigation as? BottomMenuView)?.onSelectionPreviewChanged = {
+            selectNativeTab(selectedTab)
+        }
         navItems[TAB_HOME].setOnClickListener { openRootTab(TAB_HOME) }
         navItems[TAB_FOLLOW].setOnClickListener { openRootTab(TAB_FOLLOW) }
         navItems[TAB_PUBLISH].setOnClickListener {
@@ -487,7 +497,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectNativeTab(tab: Int) {
-        navItems.forEachIndexed { index, item -> setSelectedRecursively(item, index == tab) }
+        val preview = (bottomNavigation as? BottomMenuView)?.previewItem
+        navItems.forEachIndexed { index, item ->
+            val selected = index == tab
+            setSelectedRecursively(item, selected, if (preview == null) selected else item === preview)
+        }
+        bottomNavigation.invalidate()
     }
 
     private fun applyAccentColor() {
@@ -497,9 +512,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setSelectedRecursively(view: View, selected: Boolean) {
+    private fun setSelectedRecursively(view: View, selected: Boolean, highlighted: Boolean) {
         view.isSelected = selected
-        val tintColor = if (selected) {
+        val tintColor = if (highlighted) {
             AppAccentColor.color(this)
         } else {
             ContextCompat.getColor(this, R.color.nav_unselected)
@@ -510,7 +525,7 @@ class MainActivity : ComponentActivity() {
         }
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) {
-                setSelectedRecursively(view.getChildAt(index), selected)
+                setSelectedRecursively(view.getChildAt(index), selected, highlighted)
             }
         }
     }
@@ -600,6 +615,7 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageCommitVisible(view: WebView, url: String) {
             injectDarkModeStyles(url)
+            if (isRootUrl(url)) injectTabletThreadSplitInterceptor()
             finishOfficialFeatureTransitionIfNeeded(url)
             finishThreadForwardTransitionIfNeeded(url)
             view.postDelayed(
@@ -656,20 +672,24 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (view !== tabletParallelBrowser.detailWebView) return
             if (closeTabletDetailPaneIfReturnedToMaster(url)) return
+            tabletParallelBrowser.onLoadCommitted(view, url)
             injectTabletDetailScripts(view, url)
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            tabletParallelBrowser.hideLoadError()
+            tabletParallelBrowser.onLoadStarted(view, url)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (view !== tabletParallelBrowser.detailWebView) return
             if (closeTabletDetailPaneIfReturnedToMaster(url)) return
             injectTabletDetailScripts(view, url)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
+            tabletParallelBrowser.onLoadCommitted(view, url)
             injectDarkModeStyles(url, view)
         }
 
@@ -679,7 +699,7 @@ class MainActivity : ComponentActivity() {
             error: WebResourceError
         ) {
             if (request.isForMainFrame) {
-                tabletParallelBrowser.showLoadError(request.url.toString())
+                tabletParallelBrowser.showLoadError(view, request.url.toString())
             }
         }
 
@@ -689,7 +709,7 @@ class MainActivity : ComponentActivity() {
             errorResponse: WebResourceResponse
         ) {
             if (request.isForMainFrame && errorResponse.statusCode >= 400) {
-                tabletParallelBrowser.showLoadError(request.url.toString())
+                tabletParallelBrowser.showLoadError(view, request.url.toString())
             }
         }
 
@@ -699,7 +719,7 @@ class MainActivity : ComponentActivity() {
             error: android.net.http.SslError
         ) {
             handler.cancel()
-            tabletParallelBrowser.showLoadError(error.url)
+            tabletParallelBrowser.showLoadError(view, error.url)
             Toast.makeText(this@MainActivity, R.string.page_load_failed, Toast.LENGTH_SHORT).show()
         }
 
@@ -707,7 +727,7 @@ class MainActivity : ComponentActivity() {
             view: WebView,
             detail: RenderProcessGoneDetail
         ): Boolean {
-            closeTabletDetailPane()
+            tabletParallelBrowser.close(animate = false)
             return true
         }
     }
@@ -808,8 +828,7 @@ class MainActivity : ComponentActivity() {
     private fun handleMainFrameNavigation(uri: Uri): Boolean {
         val normalizedInternalUri = normalizeInternalNavigationUri(uri)
         val targetUri = normalizedInternalUri ?: uri
-        if (shouldOpenInTabletDetail(targetUri)) {
-            openTabletDetailPane(targetUri.toString())
+        if (shouldOpenInTabletDetail(targetUri) && openTabletDetailPane(targetUri)) {
             return true
         }
         if (normalizedInternalUri != null && normalizedInternalUri != uri) {
@@ -987,16 +1006,19 @@ class MainActivity : ComponentActivity() {
         return resources.displayMetrics.widthPixels * ratio
     }
 
-    private fun openTabletDetailPane(url: String) {
+    private fun openTabletDetailPane(uri: Uri): Boolean {
+        if (uri.getQueryParameter("id")?.toLongOrNull()?.let { it > 0L } != true) return false
         threadForwardTransitionPending = false
-        tabletParallelBrowser.open(url)
+        val detailUri = if (uri.getQueryParameter("back_url").isNullOrBlank()) {
+            uri.buildUpon().appendQueryParameter("back_url", "/").build()
+        } else uri
+        return tabletParallelBrowser.open(detailUri.toString())
     }
 
     private fun closeTabletDetailPane() = tabletParallelBrowser.close()
 
-    private fun destroyTabletDetailPane() = tabletParallelBrowser.closeAndDestroy()
-
     private fun updateNativeChrome(url: String?) {
+        if (!isRootUrl(url)) tabletParallelBrowser.close(animate = false)
         syncPublishExitSelection(url)
         val visibility = if (isRootUrl(url) && !imagePreviewVisible) View.VISIBLE else View.GONE
         setBottomMenuVisibility(visibility)
@@ -1008,8 +1030,7 @@ class MainActivity : ComponentActivity() {
             floating = AppPreferences.isFloatingBottomMenuEnabled(this),
             slide = AppPreferences.isBottomMenuSlideEnabled(this),
             glassEnabled = AppPreferences.isBottomMenuGlassEnabled(this),
-            dark = appliedDarkMode,
-            accent = AppAccentColor.color(this)
+            dark = appliedDarkMode
         )
         if (menu.isSideRail) {
             positionTabletRail(menu)
@@ -2659,7 +2680,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private inner class NativeUiBridge {
+    private inner class NativeUiBridge(private val allowTabletRouting: Boolean = false) {
         @JavascriptInterface
         fun openNativeSettings() {
             runOnUiThread {
@@ -2677,17 +2698,17 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun openTabletThreadInfo(topicIdValue: String) {
+        fun openTabletThreadUrl(rawUrl: String) {
+            if (!allowTabletRouting) return
             runOnUiThread {
-                val topicId = topicIdValue.toLongOrNull()?.takeIf { it > 0L }
-                    ?: return@runOnUiThread
-                if (!isRootUrl(webView.url) || selectedTab != TAB_HOME) return@runOnUiThread
-                val targetUrl = "$HOME_URL_PREFIX/threadInfo?id=$topicId&hash_flag=1"
-                if (isParallelBrowsingActive()) {
-                    openTabletDetailPane(targetUrl)
-                } else {
-                    startThreadForwardTransition(targetUrl)
-                }
+                if (isFinishing || isDestroyed || !isRootUrl(webView.url) || selectedTab != TAB_HOME ||
+                    rawUrl.length > 4096
+                ) return@runOnUiThread
+                val uri = Uri.parse(rawUrl)
+                if (!isThreadInfoUri(uri) ||
+                    uri.getQueryParameter("id")?.toLongOrNull()?.let { it > 0L } != true
+                ) return@runOnUiThread
+                if (!openTabletDetailPane(uri)) startThreadForwardTransition(uri.toString())
             }
         }
 
@@ -2946,7 +2967,9 @@ class MainActivity : ComponentActivity() {
             0
         }
         webView.evaluateJavascript(
-            WebInjectionScripts.hideWebNavCss(clearance),
+            WebInjectionScripts.hideWebNavCss(
+                clearance, opaqueHomeHeader = tabletParallelBrowser.detailWebView != null
+            ),
             null
         )
     }

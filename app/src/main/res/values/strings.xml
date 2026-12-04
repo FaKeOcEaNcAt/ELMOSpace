@@ -226,6 +226,7 @@
     <string name="settings_browsing_section">浏览</string>
     <string name="parallel_browsing">平行浏览</string>
     <string name="parallel_browsing_summary">允许用户在日常浏览中充分利用平板的大屏优势，在主页访问文章的时候可以直接在侧边空闲的空间打开贴文，和主页平行浏览</string>
+    <string name="parallel_browsing_pc_layout_note">目前平行浏览沿用移动端布局，因为同时适配电脑版和移动版网页的工作量较大。等适配流程更成熟后，会考虑为平板开放电脑版视图。</string>
     <string name="parallel_browsing_unavailable_message">这个是大屏设备专属的功能，放在手机上浏览可能效果不佳，请谅解</string>
     <string name="accent_color_title">修改App强调色</string>
     <string name="accent_color_default">追放橙(#F26C1C  (242,108,28))</string>
@@ -243,7 +244,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.2.1 Build2612042101</string>
+    <string name="version_display">V0.2.2 Build2612050008</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -257,8 +258,8 @@
     <string name="version_history">版本更新记录</string>
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
-    <item name="current_version_changelog_title" type="string">@string/changelog_v040_title</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v040_body</item>
+    <item name="current_version_changelog_title" type="string">@string/version_display</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v043_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -298,7 +299,7 @@
     <string name="start_install_update_failed">无法打开系统安装器，请手动前往 GitHub Release 下载</string>
     <string name="changelog_title">更新日志</string>
     <string name="post_update_notice_title">App 更新成功</string>
-    <string name="post_update_notice_message">已更新至 %1$s。本次新增功能和改进可在更新日志中查看。</string>
+    <string name="post_update_notice_message">已更新至 %1$s\n\n%2$s</string>
     <string name="post_update_view_changelog">查看更新日志</string>
     <string name="community_notifications_settings">通知管理</string>
     <string name="community_notifications_section">社区消息</string>
@@ -349,6 +350,10 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v043_title">V0.2.2 Build2612050008</string>
+    <string name="changelog_v043_body">• 重做平板横屏平行浏览。普通贴文、置顶公告和活动可在右侧打开，左侧保留首页；兼容菜单在左侧或右侧，以及经典和悬浮样式。\n• 分栏打开和关闭时，两侧平滑调整宽度。中途按返回或再点一篇贴文，动画会从当前位置继续。\n• 修复分栏时首页页眉变透明的问题，并改善右栏加载失败后的重试和快速切帖时的返回体验。\n• 平板宽屏设置改为双栏布局，左侧选择分类，右侧显示对应设置；修复选项显示成大块空白的问题。\n• 菜单滑行选择时，选中框会跟随手指并吸附到附近的选项，松手后才切换页面。\n• 适配 YTablet 视图下的悬浮菜单，按钮与滑动选择区域集中在上方 60%，下方留空；经典菜单不变。</string>
+    <string name="changelog_v042_title">V0.2.1 Build2612042101</string>
+    <string name="changelog_v042_body">• 更新后首次打开 App 会显示提示，可直接查看更新日志。\n• 修复深色模式下发布页版面选择器和正文输入框的白底问题，恢复上传图片图标。\n• 降低深色模式下福利兑换卡片和攻略集锦封面的亮度，提亮未登录提示的文字和警示图标。\n• 修复已验证后切换主题或从通知回到 App 时可能再次要求身份验证的问题。</string>
     <string name="changelog_v040_title">V0.1.30 Build2612041434</string>
     <string name="changelog_v040_body">• 设置首页改为分组列表，更容易找到常用选项。\n• 平板横屏新增悬浮侧栏，支持左右切换和上下滑行选菜单。\n• 新增通知管理，可统一开关社区通知，也可分别管理评论与回复、获赞、新增粉丝和站内通知。\n• 社区通知支持后台刷新，间隔可设为 1 分钟到 1 天，选择 5 分钟或更短时会提示可能增加电量消耗。</string>
     <string name="changelog_v039_title">V0.1.29 Build2612030233</string>

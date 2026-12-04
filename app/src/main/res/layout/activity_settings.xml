@@ -1067,8 +1067,14 @@
                         style="@style/SettingsRowSummary"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
-                        android:paddingBottom="16dp"
                         android:text="@string/parallel_browsing_summary" />
+                    <TextView
+                        style="@style/SettingsRowSummary"
+                        android:layout_marginTop="8dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingBottom="16dp"
+                        android:text="@string/parallel_browsing_pc_layout_note" />
                 </LinearLayout>
             </LinearLayout>
 

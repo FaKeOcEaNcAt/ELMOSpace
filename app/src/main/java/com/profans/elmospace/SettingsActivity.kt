@@ -24,6 +24,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -45,6 +46,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.animation.addListener
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -58,6 +60,7 @@ class SettingsActivity : ComponentActivity() {
     private val settingsPages = mutableMapOf<SettingsPage, View>()
     private var currentSettingsPage = SettingsPage.CATEGORIES
     private var settingsPageTransitionRunning = false
+    private var useSettingsSidebar = false
     private lateinit var scheduledSwitch: Switch
     private lateinit var timeRow: LinearLayout
     private lateinit var timeValue: TextView
@@ -171,6 +174,7 @@ class SettingsActivity : ComponentActivity() {
         settingsContentScroll = findViewById(R.id.settingsContentScroll)
         applyTabletContentWidthWhenReady()
         initializeSettingsPages()
+        configureSettingsSidebar()
 
         scheduledSwitch = findViewById(R.id.scheduledSignSwitch)
         timeRow = findViewById(R.id.timeRow)
@@ -623,6 +627,39 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun configureSettingsSidebar() {
+        useSettingsSidebar = WindowLayout.isTabletDevice(this) && WindowLayout.isExpandedLayout(this)
+        if (!useSettingsSidebar) return
+
+        val root = settingsContentScroll.parent as LinearLayout
+        val categories = settingsPages.getValue(SettingsPage.CATEGORIES)
+        settingsContent.removeView(categories)
+        val sidebar = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.app_background))
+            addView(categories, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val index = root.indexOfChild(settingsContentScroll)
+        root.removeViewAt(index)
+        root.addView(split, index, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val density = resources.displayMetrics.density
+        split.addView(sidebar, LinearLayout.LayoutParams(
+            (296 * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        split.addView(View(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.nav_divider))
+        }, LinearLayout.LayoutParams(density.toInt().coerceAtLeast(1), ViewGroup.LayoutParams.MATCH_PARENT))
+        split.addView(settingsContentScroll, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+        ))
+    }
+
     private fun bindSettingsCategoryNavigation() {
         settingsCategoryDefinitions().forEach { category ->
             findViewById<View>(category.rowId).setOnClickListener {
@@ -649,7 +686,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun handleSettingsBack() {
         if (settingsPageTransitionRunning) return
-        if (currentSettingsPage == SettingsPage.CATEGORIES) {
+        if (useSettingsSidebar || currentSettingsPage == SettingsPage.CATEGORIES) {
             finishWithTransition()
         } else {
             showSettingsPage(SettingsPage.CATEGORIES, forward = false)
@@ -661,6 +698,10 @@ class SettingsActivity : ComponentActivity() {
         settingsPageTransitionRunning = true
         if (currentSettingsPage == SettingsPage.INTERACTION && page != SettingsPage.INTERACTION) {
             stopLikeEffectPreview()
+        }
+        if (useSettingsSidebar) {
+            showSettingsPageImmediately(page)
+            return
         }
 
         val distance = (settingsContent.width.takeIf { it > 0 }
@@ -695,12 +736,26 @@ class SettingsActivity : ComponentActivity() {
             settingsContent.animate().cancel()
             settingsPageTransitionRunning = false
         }
-        currentSettingsPage = page
-        settingsTitle.setText(page.titleRes)
+        val visiblePage = if (useSettingsSidebar && page == SettingsPage.CATEGORIES) SettingsPage.DISPLAY else page
+        currentSettingsPage = visiblePage
+        settingsTitle.setText(visiblePage.titleRes)
         settingsPages.forEach { (settingsPage, view) ->
-            view.visibility = if (settingsPage == page) View.VISIBLE else View.GONE
+            view.visibility = if (settingsPage == visiblePage ||
+                (useSettingsSidebar && settingsPage == SettingsPage.CATEGORIES)
+            ) View.VISIBLE else View.GONE
             view.translationX = 0f
             view.alpha = 1f
+        }
+        if (useSettingsSidebar) {
+            val accent = AppAccentColor.color(this)
+            settingsCategoryDefinitions().forEach { category ->
+                val row = findViewById<View>(category.rowId)
+                row.isSelected = category.page == visiblePage
+                row.background = if (row.isSelected) GradientDrawable().apply {
+                    setColor(ColorUtils.setAlphaComponent(accent, 35))
+                    cornerRadius = 12 * resources.displayMetrics.density
+                } else null
+            }
         }
         settingsContent.translationX = 0f
         settingsContent.alpha = 1f

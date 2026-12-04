@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.2.1-Build2612042101`
+当前版本：`V0.2.2-Build2612050008`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.1)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.1/ElmoSpace-Beta-V0.2.1-Build2612042101.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2/ElmoSpace-Beta-V0.2.2-Build2612050008.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.1)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.2.1-Build2612042101.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.1/ElmoSpace-Beta-V0.2.1-Build2612042101.apk)
+[ElmoSpace-Beta-V0.2.2-Build2612050008.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2/ElmoSpace-Beta-V0.2.2-Build2612050008.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,12 +58,14 @@
 
 ## 当前测试版更新重点
 
-`V0.2.1-Build2612042101` 主要包含以下调整：
+`V0.2.2-Build2612050008` 主要包含以下调整：
 
-- 设置首页改为分组列表，更容易找到常用选项。
-- 平板横屏新增悬浮侧栏，支持左右切换和上下滑行选菜单。
-- 新增通知管理，可统一开关社区通知，也可分别管理评论与回复、获赞、新增粉丝和站内通知。
-- 社区通知支持后台刷新，间隔可设为 1 分钟到 1 天，选择 5 分钟或更短时会提示可能增加电量消耗。
+- 重做平板横屏平行浏览。普通贴文、置顶公告和活动可在右侧打开，左侧保留首页；兼容菜单在左侧或右侧，以及经典和悬浮样式。
+- 分栏打开和关闭时，两侧平滑调整宽度。中途按返回或再点一篇贴文，动画会从当前位置继续。
+- 修复分栏时首页页眉变透明的问题，并改善右栏加载失败后的重试和快速切帖时的返回体验。
+- 平板宽屏设置改为双栏布局，左侧选择分类，右侧显示对应设置；修复选项显示成大块空白的问题。
+- 菜单滑行选择时，选中框会跟随手指并吸附到附近的选项，松手后才切换页面。
+- 适配 YTablet 视图下的悬浮菜单，按钮与滑动选择区域集中在上方 60%，下方留空；经典菜单不变。
 
 ## 隐私说明
 

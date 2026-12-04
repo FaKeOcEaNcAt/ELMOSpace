@@ -45,7 +45,18 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <TextView style="@style/SettingsSectionTitle" android:text="@string/changelog_v040_title" />
+            <!-- Keep this entry bound to the installed version; archive older entries below it. -->
+            <TextView style="@style/SettingsSectionTitle" android:text="@string/current_version_changelog_title" />
+            <LinearLayout style="@style/SettingsCard" android:padding="18dp">
+                <TextView style="@style/AboutParagraph" android:text="@string/current_version_changelog_body" />
+            </LinearLayout>
+
+            <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="22dp" android:text="@string/changelog_v042_title" />
+            <LinearLayout style="@style/SettingsCard" android:padding="18dp">
+                <TextView style="@style/AboutParagraph" android:text="@string/changelog_v042_body" />
+            </LinearLayout>
+
+            <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="22dp" android:text="@string/changelog_v040_title" />
             <LinearLayout style="@style/SettingsCard" android:padding="18dp">
                 <TextView style="@style/AboutParagraph" android:text="@string/changelog_v040_body" />
             </LinearLayout>
