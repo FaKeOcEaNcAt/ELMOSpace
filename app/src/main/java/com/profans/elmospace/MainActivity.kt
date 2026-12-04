@@ -2505,14 +2505,14 @@ class MainActivity : ComponentActivity() {
         if (title.isBlank() || author.isBlank()) return
 
         historyExecutor.execute {
-            BrowsingHistoryRepository.record(
+            runCatching { BrowsingHistoryRepository.record(
                 applicationContext,
                 topicId,
                 title,
                 author,
                 viewCount,
                 urlValue
-            )
+            ) }
         }
     }
 
@@ -2602,7 +2602,7 @@ class MainActivity : ComponentActivity() {
 
                 historyExecutor.execute {
                     if (!isLiked) {
-                        BrowsingHistoryRepository.setLiked(applicationContext, topicId, false)
+                        runCatching { BrowsingHistoryRepository.setLiked(applicationContext, topicId, false) }
                         return@execute
                     }
 
@@ -2612,7 +2612,7 @@ class MainActivity : ComponentActivity() {
                         title,
                         author
                     )
-                    BrowsingHistoryRepository.record(
+                    runCatching { BrowsingHistoryRepository.record(
                         applicationContext,
                         topicId,
                         details.title,
@@ -2620,7 +2620,7 @@ class MainActivity : ComponentActivity() {
                         details.viewCount,
                         "$HOME_URL_PREFIX/threadInfo?id=$topicId&hash_flag=1",
                         isLiked = true
-                    )
+                    ) }
                 }
             }
         }

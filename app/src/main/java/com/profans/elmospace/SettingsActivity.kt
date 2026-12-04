@@ -255,6 +255,9 @@ class SettingsActivity : ComponentActivity() {
         findViewById<View>(R.id.aboutAuthorBilibiliRow).setOnClickListener {
             openExternalUrl(AUTHOR_BILIBILI_URL)
         }
+        findViewById<View>(R.id.aboutOpenSourceRow).setOnClickListener {
+            showOpenSourceNotices()
+        }
         findViewById<View>(R.id.officialStoreRow).setOnClickListener {
             openOfficialStore()
         }
@@ -295,6 +298,9 @@ class SettingsActivity : ComponentActivity() {
         findViewById<View>(R.id.deviceSecurityCheckRow).setOnClickListener {
             deviceSecurityCheckSwitch.isChecked = !deviceSecurityCheckSwitch.isChecked
         }
+        credentialTarget = savedInstanceState?.takeIf { it.containsKey("unlockTarget") }
+            ?.getBoolean("unlockTarget")
+        configureSecurityControls()
 
         val autoSignSwitch = findViewById<Switch>(R.id.autoSignSwitch)
         autoSignSwitch.isChecked = AppPreferences.isAutoSignInEnabled(this)
@@ -535,6 +541,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        credentialTarget?.let { outState.putBoolean("unlockTarget", it) }
         outState.putString(KEY_SETTINGS_PAGE, currentSettingsPage.name)
         super.onSaveInstanceState(outState)
     }
@@ -1604,10 +1611,17 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun startExportBrowseHistory() {
-        val startMillis = System.currentTimeMillis()
-        exportBrowseHistoryLauncher.launch(
-            BrowsingHistoryDataTaskManager.defaultExportFileName(startMillis)
-        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("导出浏览记录")
+            .setMessage("导出的 ZIP 不加密，可能包含浏览记录，请妥善保管。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("继续") { _, _ ->
+                exportBrowseHistoryLauncher.launch(
+                    BrowsingHistoryDataTaskManager.defaultExportFileName(System.currentTimeMillis())
+                )
+            }.create()
+        dialog.setOnShowListener { tintDialogButtons(dialog) }
+        dialog.show()
     }
 
     private fun confirmClearBrowseHistory() {
@@ -2196,6 +2210,111 @@ class SettingsActivity : ComponentActivity() {
         startActivity(Intent(this, AutoExchangeActivity::class.java), options.toBundle())
     }
 
+    private var credentialTarget: Boolean? = null
+    private val unlockSignal = android.os.CancellationSignal()
+    private val credentialLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        credentialTarget?.let { target -> finishDeviceVerification(target, it.resultCode == RESULT_OK) }
+    }
+
+    private fun configureSecurityControls() {
+        val unlock = findViewById<Switch>(R.id.deviceUnlockSwitch)
+        unlock.isChecked = DeviceUnlock.enabled(this)
+        unlock.isEnabled = credentialTarget == null
+        unlock.setOnClickListener {
+            val target = unlock.isChecked
+            unlock.isChecked = !target
+            unlock.isEnabled = false
+            DeviceUnlock.authenticate(this, unlockSignal, {
+                credentialTarget = target
+                credentialLauncher.launch(it)
+            }) { finishDeviceVerification(target, it) }
+        }
+
+        val history = findViewById<Switch>(R.id.historyProtectionSwitch)
+        refreshProtection(history)
+        history.setOnClickListener {
+            val target = history.isChecked
+            history.isChecked = !target
+            val dialog = AlertDialog.Builder(this)
+                .setTitle(if (target) "开启增强安全防护" else "关闭增强安全防护")
+                .setMessage(if (target) {
+                    "继续后将加密本机已有及新增浏览记录的标题、作者和链接。贴文编号、阅读时间、计数和点赞状态不会加密。登录状态不变，签到凭证仍受系统密钥保护。手动导出的 ZIP 不加密，请妥善保管。"
+                } else "继续后将把浏览记录恢复为未加密存储，不会删除记录或退出登录。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("继续") { _, _ ->
+                    history.isEnabled = false
+                    val app = applicationContext
+                    historyProtectionExecutor.execute {
+                        val success = runCatching {
+                            BrowsingHistoryRepository.setProtectionEnabled(app, target)
+                        }.isSuccess
+                        runOnUiThread {
+                            if (!isDestroyed && !isFinishing) {
+                                refreshProtection(history)
+                                Toast.makeText(this,
+                                    if (success) "已更新浏览数据防护" else "无法切换防护，浏览记录保持原状",
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+                .create()
+            dialog.setOnShowListener { tintDialogButtons(dialog) }
+            dialog.show()
+        }
+    }
+
+    private fun refreshProtection(view: Switch) {
+        view.isEnabled = false
+        val app = applicationContext
+        historyProtectionExecutor.execute {
+            val enabled = runCatching { BrowsingHistoryRepository.isProtectionEnabled(app) }.getOrNull()
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing && enabled != null) {
+                    view.isChecked = enabled
+                    view.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun finishDeviceVerification(target: Boolean, verified: Boolean) {
+        if (isFinishing || isDestroyed || unlockSignal.isCanceled) return
+        credentialTarget = null
+        val saved = verified && DeviceUnlock.setEnabled(this, target)
+        findViewById<Switch>(R.id.deviceUnlockSwitch).apply {
+            isChecked = DeviceUnlock.enabled(this@SettingsActivity)
+            isEnabled = true
+        }
+        if (!saved) Toast.makeText(this, "未完成验证或保存，设置未更改", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onDestroy() {
+        unlockSignal.cancel()
+        super.onDestroy()
+    }
+
+    private fun showOpenSourceNotices() {
+        val notices = listOf(
+            "ElmoSpace · Apache License 2.0" to "$ELMOSPACE_GITHUB_REPO_URL/blob/main/LICENSE",
+            "Bootstrap Icons · MIT License" to "https://github.com/twbs/icons/blob/main/LICENSE",
+            "AndroidX（Core、Activity、WebKit 及传递依赖）· Apache License 2.0" to
+                "https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt",
+            "Kotlin 标准库 · Apache License 2.0" to "https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt",
+            "Kotlin Coroutines（传递依赖）· Apache License 2.0" to
+                "https://github.com/Kotlin/kotlinx.coroutines/blob/master/LICENSE.txt"
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.about_open_source)
+            .setItems(notices.map { it.first }.toTypedArray()) { _, index ->
+                openExternalUrl(notices[index].second)
+            }
+            .setNegativeButton(android.R.string.ok, null)
+            .create()
+        dialog.setOnShowListener { tintDialogButtons(dialog) }
+        dialog.show()
+    }
+
     private fun openExternalUrl(url: String) {
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -2275,6 +2394,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private companion object {
+        val historyProtectionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val KEY_SETTINGS_PAGE = "settings_page"
         private const val SETTINGS_PAGE_TRANSLATION_RATIO = 0.04f
         private const val SETTINGS_PAGE_FADED_ALPHA = 0.72f

@@ -243,7 +243,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.1.30 Build2612041434</string>
+    <string name="version_display">V0.2.0 Build2612041511</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -252,6 +252,7 @@
     <string name="about_github_issues">在Github上反馈问题</string>
     <string name="about_author_bilibili">作者 BiliBili 账号</string>
     <string name="about_links_section">相关链接</string>
+    <string name="about_open_source">开源代码信息</string>
     <string name="version_history_section">版本</string>
     <string name="version_history">版本更新记录</string>
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>

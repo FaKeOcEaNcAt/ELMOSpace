@@ -559,6 +559,22 @@
                             android:id="@+id/deviceSecurityCheckSwitch"
                             style="@style/SettingsSwitch" />
                     </LinearLayout>
+                    <LinearLayout style="@style/ComfortSettingsRow">
+                        <TextView style="@style/SettingsRowTitle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:text="生物传感器验证登录" />
+                        <Switch android:id="@+id/deviceUnlockSwitch" style="@style/SettingsSwitch"
+                            android:saveEnabled="false"
+                            android:contentDescription="生物传感器验证登录" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/ComfortSettingsRow">
+                        <TextView style="@style/SettingsRowTitle"
+                            android:layout_width="0dp" android:layout_weight="1"
+                            android:text="增强安全防护" />
+                        <Switch android:id="@+id/historyProtectionSwitch" style="@style/SettingsSwitch"
+                            android:saveEnabled="false"
+                            android:contentDescription="增强安全防护" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
@@ -1821,6 +1837,13 @@
                         android:layout_height="42dp"
                         android:layout_marginTop="12dp"
                         android:text="@string/about_author_bilibili" />
+                    <TextView
+                        android:id="@+id/aboutOpenSourceRow"
+                        style="@style/PermissionAction"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/about_open_source" />
                 </LinearLayout>
             </LinearLayout>
 

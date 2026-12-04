@@ -169,18 +169,22 @@ class BrowsingHistoryActivity : ComponentActivity() {
     private fun loadHistory() {
         val range = selectedFilter.range(customStart, customEndExclusive)
         val searchQuery = searchInput.text?.toString()?.trim().orEmpty()
+        val likedOnly = selectedFilter == HistoryFilter.LIKED
         val generation = ++loadGeneration
         databaseExecutor.execute {
-            val entries = BrowsingHistoryRepository.query(
-                this,
-                range.first,
-                range.second,
-                likedOnly = selectedFilter == HistoryFilter.LIKED,
-                searchQuery = searchQuery
-            )
+            val result = runCatching {
+                BrowsingHistoryRepository.query(this, range.first, range.second, likedOnly, searchQuery)
+            }
             runOnUiThread {
                 if (generation != loadGeneration) return@runOnUiThread
                 if (isFinishing || isDestroyed) return@runOnUiThread
+                val entries = result.getOrElse {
+                    adapter.submit(emptyList())
+                    emptyState.visibility = View.GONE
+                    historyList.visibility = View.GONE
+                    resultCount.text = "无法读取浏览记录，原数据未被删除"
+                    return@runOnUiThread
+                }
                 adapter.submit(entries)
                 resultCount.text = getString(R.string.history_result_count, entries.size)
                 emptyState.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE

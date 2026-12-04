@@ -3,7 +3,10 @@ package com.profans.elmospace
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
@@ -34,6 +37,12 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lens = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheenMatrix = Matrix()
+    private val sheenGradient = LinearGradient(0f, 0f, 0f, 1f,
+        intArrayOf(0xC9FFFFFF.toInt(), 0x18FFFFFF, 0x75FFFFFF),
+        floatArrayOf(0f, .52f, 1f), Shader.TileMode.CLAMP)
+    private val lensClip = Path()
     private var slideEnabled = false
     private var glass = false
     private var pointerId = MotionEvent.INVALID_POINTER_ID
@@ -105,7 +114,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
             floatArrayOf(0f, .62f, 1f),
             Shader.TileMode.CLAMP
         )
-        lens.color = if (dark) 0x44FFFFFF else 0x9EFFFFFF.toInt()
+        lens.color = if (dark) 0x35384049 else 0x52FFFFFF
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
@@ -167,6 +176,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     }
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (floatingGlassPreview(canvas)) return
         candidate?.takeIf { dragging }?.let { item ->
             val centerX = if (isSideRail) (item.left + item.right) / 2f else shadowPosition
             val centerY = if (isSideRail) shadowPosition else (item.top + item.bottom) / 2f
@@ -185,6 +195,44 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
             canvas.restore()
         }
         super.dispatchDraw(canvas)
+    }
+
+    private fun floatingGlassPreview(canvas: Canvas): Boolean {
+        val item = candidate?.takeIf { isFloating && glass && dragging } ?: return false
+        if (item.width == 0 || item.height == 0) return false
+        val cx = if (isSideRail) (item.left + item.right) / 2f else shadowPosition
+        val cy = if (isSideRail) shadowPosition else (item.top + item.bottom) / 2f
+        val halfWidth = item.width * if (isSideRail) .49f else .56f
+        val halfHeight = item.height * if (isSideRail) .53f else .49f
+        val radius = minOf(halfWidth, halfHeight)
+        val left = cx - halfWidth
+        val top = cy - halfHeight
+        val right = cx + halfWidth
+        val bottom = cy + halfHeight
+        lensClip.rewind()
+        lensClip.addRoundRect(left, top, right, bottom, radius, radius, Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipOutPath(lensClip)
+        super.dispatchDraw(canvas)
+        canvas.restore()
+
+        lens.style = Paint.Style.FILL
+        canvas.drawPath(lensClip, lens)
+        canvas.save()
+        canvas.clipPath(lensClip)
+        canvas.scale(1.10f, 1.12f, cx, cy)
+        super.dispatchDraw(canvas)
+        canvas.restore()
+
+        sheenMatrix.setScale(1f, bottom - top)
+        sheenMatrix.postTranslate(0f, top)
+        sheenGradient.setLocalMatrix(sheenMatrix)
+        sheen.shader = sheenGradient
+        sheen.style = Paint.Style.STROKE
+        sheen.strokeWidth = density
+        canvas.drawPath(lensClip, sheen)
+        return true
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -221,10 +269,12 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         val center = centerOf(item)
         val size = if (isSideRail) item.height else item.width
         val delta = (x - center).coerceIn(-size / 2f, size / 2f)
-        val snapRange = size * .2f
-        shadowPosition = center + if (abs(delta) <= snapRange) 0f else {
-            (abs(delta) - snapRange) * if (delta < 0) -1.4f else 1.4f
-        }
+        val edge = (abs(delta) / (size / 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val attraction = .86f * (1f - edge * edge * edge * edge)
+        shadowPosition = (center + delta * (1f - attraction)).coerceIn(
+            minOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1))),
+            maxOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1)))
+        )
         invalidate()
     }
 

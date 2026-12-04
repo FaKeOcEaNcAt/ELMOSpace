@@ -190,7 +190,7 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
         val pendingIntent = PendingIntent.getActivity(
             context,
             type.notificationId,
-            Intent(context, MainActivity::class.java)
+            Intent(context, SplashActivity::class.java)
                 .setAction(ACTION_OPEN_MESSAGES)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

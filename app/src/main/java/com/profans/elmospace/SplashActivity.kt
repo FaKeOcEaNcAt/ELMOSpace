@@ -6,15 +6,23 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.CancellationSignal
 import android.widget.TextView
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
 import androidx.core.view.doOnLayout
 
 class SplashActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
+    private val unlockSignal = CancellationSignal()
+    private var waitingForCredential = false
+    private val unlockCredential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        waitingForCredential = false
+        onUnlockResult(it.resultCode == RESULT_OK)
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppTheme.wrap(newBase))
@@ -27,6 +35,37 @@ class SplashActivity : ComponentActivity() {
         setContentView(R.layout.activity_splash)
         positionSplashContent()
         applyAccentColor()
+        waitingForCredential = savedInstanceState?.getBoolean("waitingForCredential") ?: false
+        if (DeviceUnlock.enabled(this)) {
+            DeviceUnlock.resetAuthorization()
+            if (!waitingForCredential) {
+                DeviceUnlock.authenticate(this, unlockSignal, {
+                    waitingForCredential = true
+                    unlockCredential.launch(it)
+                }, ::onUnlockResult)
+            }
+        } else {
+            continueStartup()
+        }
+    }
+
+    private fun onUnlockResult(success: Boolean) {
+        if (isDestroyed || isFinishing || unlockSignal.isCanceled) return
+        if (!success) {
+            android.widget.Toast.makeText(this, "未通过身份验证，无法进入 App", android.widget.Toast.LENGTH_SHORT).show()
+            finishAffinity()
+            return
+        }
+        DeviceUnlock.markAuthorized()
+        continueStartup()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("waitingForCredential", waitingForCredential)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun continueStartup() {
         if (AppPreferences.isSplashAnimationEnabled(this)) {
             playSplashAnimation()
             handler.postDelayed({ openMainActivity(useTransition = true) }, SPLASH_DURATION_MS)
@@ -36,6 +75,7 @@ class SplashActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        unlockSignal.cancel()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

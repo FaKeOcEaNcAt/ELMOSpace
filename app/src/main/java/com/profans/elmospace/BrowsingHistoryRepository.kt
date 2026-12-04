@@ -51,12 +51,11 @@ object BrowsingHistoryRepository {
 
                 val values = ContentValues().apply {
                     put(COLUMN_TOPIC_ID, topicId)
-                    put(COLUMN_TITLE, title)
-                    put(COLUMN_AUTHOR, author)
+                    putHistoryText(BrowsingHistoryEntry(topicId, title, author, viewCount, readAt,
+                        readAt, existingReadCount + 1, url, isLiked), isProtected(database))
                     put(COLUMN_VIEW_COUNT, viewCount)
                     put(COLUMN_LAST_READ_AT, readAt)
                     put(COLUMN_READ_COUNT, existingReadCount + 1)
-                    put(COLUMN_URL, url)
                     if (existingReadCount == 0) {
                         put(COLUMN_FIRST_READ_AT, readAt)
                         put(COLUMN_IS_LIKED, if (isLiked) 1 else 0)
@@ -101,7 +100,9 @@ object BrowsingHistoryRepository {
         endExclusive: Long? = null,
         likedOnly: Boolean = false,
         searchQuery: String? = null
-    ): List<BrowsingHistoryEntry> {
+    ): List<BrowsingHistoryEntry> = synchronized(databaseLock) {
+        val database = database(context)
+        val protected = isProtected(database)
         val clauses = mutableListOf<String>()
         val arguments = mutableListOf<String>()
         startInclusive?.let {
@@ -114,14 +115,14 @@ object BrowsingHistoryRepository {
         }
         if (likedOnly) clauses += "$COLUMN_IS_LIKED = 1"
         val normalizedQuery = searchQuery?.trim()?.takeIf { it.isNotEmpty() }
-        normalizedQuery?.let {
+        normalizedQuery?.takeUnless { protected }?.let {
             clauses += "($COLUMN_TITLE LIKE ? ESCAPE '\\' OR $COLUMN_AUTHOR LIKE ? ESCAPE '\\')"
             val pattern = "%${escapeLikePattern(it)}%"
             arguments += pattern
             arguments += pattern
         }
 
-        return database(context).query(
+        database.query(
             TABLE_HISTORY,
             arrayOf(
                 COLUMN_TOPIC_ID,
@@ -142,19 +143,11 @@ object BrowsingHistoryRepository {
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
-                    add(
-                        BrowsingHistoryEntry(
-                            topicId = cursor.getLong(0),
-                            title = cursor.getString(1),
-                            author = cursor.getString(2),
-                            viewCount = cursor.getLong(3),
-                            firstReadAt = cursor.getLong(4),
-                            lastReadAt = cursor.getLong(5),
-                            readCount = cursor.getInt(6),
-                            url = cursor.getString(7),
-                            isLiked = cursor.getInt(8) == 1
-                        )
-                    )
+                    val entry = cursor.toEntry()
+                    if (!protected || normalizedQuery == null ||
+                        entry.title.contains(normalizedQuery, ignoreCase = true) ||
+                        entry.author.contains(normalizedQuery, ignoreCase = true)
+                    ) add(entry)
                 }
             }
         }
@@ -179,6 +172,25 @@ object BrowsingHistoryRepository {
     fun exportDatabaseSnapshot(context: Context, targetFile: File) {
         synchronized(databaseLock) {
             val database = database(context)
+            if (isProtected(database)) {
+                // SAF backups stay portable; only the explicitly requested snapshot is plaintext.
+                SQLiteDatabase.openOrCreateDatabase(targetFile, null).use { snapshot ->
+                    HistoryDatabaseHelper(context).use { it.onCreate(snapshot) }
+                    snapshot.version = DATABASE_VERSION
+                    snapshot.beginTransaction()
+                    try {
+                        database.query(TABLE_HISTORY, ENTRY_COLUMNS, null, null, null, null, null).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                snapshot.insertOrThrow(TABLE_HISTORY, null, cursor.toEntry().toContentValues(false))
+                            }
+                        }
+                        snapshot.setTransactionSuccessful()
+                    } finally {
+                        snapshot.endTransaction()
+                    }
+                }
+                return
+            }
             database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
             if (database.inTransaction()) error("数据库事务尚未结束")
             helper?.close()
@@ -197,11 +209,12 @@ object BrowsingHistoryRepository {
     ) {
         synchronized(databaseLock) {
             val database = database(context)
+            val protected = isProtected(database)
             database.beginTransaction()
             try {
                 database.delete(TABLE_HISTORY, null, null)
                 entries.forEachIndexed { index, entry ->
-                    database.insertOrThrow(TABLE_HISTORY, null, entry.toContentValues())
+                    database.insertOrThrow(TABLE_HISTORY, null, entry.toContentValues(protected))
                     onProgress?.invoke(index + 1, entries.size)
                 }
                 database.setTransactionSuccessful()
@@ -239,6 +252,7 @@ object BrowsingHistoryRepository {
     ): ImportApplyResult {
         synchronized(databaseLock) {
             val database = database(context)
+            val protected = isProtected(database)
             var added = 0
             var updated = 0
             var duplicateSkipped = 0
@@ -248,7 +262,7 @@ object BrowsingHistoryRepository {
                 entries.forEachIndexed { index, entry ->
                     val existing = queryByTopicId(database, entry.topicId)
                     if (existing == null) {
-                        database.insertOrThrow(TABLE_HISTORY, null, entry.toContentValues())
+                        database.insertOrThrow(TABLE_HISTORY, null, entry.toContentValues(protected))
                         added++
                     } else if (mergeExisting) {
                         val merged = existing.mergeWith(entry)
@@ -257,7 +271,7 @@ object BrowsingHistoryRepository {
                         } else {
                             database.update(
                                 TABLE_HISTORY,
-                                merged.toContentValues(),
+                                merged.toContentValues(protected),
                                 "$COLUMN_TOPIC_ID = ?",
                                 arrayOf(merged.topicId.toString())
                             )
@@ -303,29 +317,80 @@ object BrowsingHistoryRepository {
             isLiked = isLiked || other.isLiked
         )
 
-    private fun BrowsingHistoryEntry.toContentValues() = ContentValues().apply {
+    private fun BrowsingHistoryEntry.toContentValues(protected: Boolean) = ContentValues().apply {
         put(COLUMN_TOPIC_ID, topicId)
-        put(COLUMN_TITLE, title)
-        put(COLUMN_AUTHOR, author)
+        putHistoryText(this@toContentValues, protected)
         put(COLUMN_VIEW_COUNT, viewCount)
         put(COLUMN_FIRST_READ_AT, firstReadAt)
         put(COLUMN_LAST_READ_AT, lastReadAt)
         put(COLUMN_READ_COUNT, readCount)
-        put(COLUMN_URL, url)
         put(COLUMN_IS_LIKED, if (isLiked) 1 else 0)
     }
 
-    private fun android.database.Cursor.toEntry() = BrowsingHistoryEntry(
+    private fun ContentValues.putHistoryText(entry: BrowsingHistoryEntry, protected: Boolean) {
+        if (protected) put(COLUMN_TITLE, HistoryProtection.seal(entry))
+        else put(COLUMN_TITLE, entry.title)
+        put(COLUMN_AUTHOR, if (protected) "" else entry.author)
+        put(COLUMN_URL, if (protected) "" else entry.url)
+    }
+
+    private fun android.database.Cursor.toEntry(): BrowsingHistoryEntry {
+        val decoded = if (getType(1) == android.database.Cursor.FIELD_TYPE_BLOB)
+            HistoryProtection.open(getLong(0), getBlob(1)) else null
+        return BrowsingHistoryEntry(
         topicId = getLong(0),
-        title = getString(1),
-        author = getString(2),
+        title = decoded?.getString(0) ?: getString(1),
+        author = decoded?.getString(1) ?: getString(2),
         viewCount = getLong(3),
         firstReadAt = getLong(4),
         lastReadAt = getLong(5),
         readCount = getInt(6),
-        url = getString(7),
+        url = decoded?.getString(2) ?: getString(7),
         isLiked = getInt(8) == 1
-    )
+        )
+    }
+
+    fun isProtectionEnabled(context: Context): Boolean = synchronized(databaseLock) {
+        isProtected(database(context))
+    }
+
+    private fun isProtected(database: SQLiteDatabase): Boolean =
+        database.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='history_protection'", null)
+            .use { it.moveToFirst() }
+
+    fun setProtectionEnabled(context: Context, enabled: Boolean) = synchronized(databaseLock) {
+        val db = database(context)
+        if (isProtected(db) == enabled) return@synchronized
+        db.beginTransaction()
+        try {
+            var lastId: Long? = null
+            while (true) {
+                val after = lastId
+                val batch = db.query(TABLE_HISTORY, ENTRY_COLUMNS,
+                    if (after == null) null else "$COLUMN_TOPIC_ID > ?",
+                    after?.let { arrayOf(it.toString()) }, null, null, COLUMN_TOPIC_ID, "64"
+                ).use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.toEntry()) }
+                }
+                if (batch.isEmpty()) break
+                for (entry in batch) {
+                    val fields = ContentValues().apply { putHistoryText(entry, enabled) }
+                    val args = arrayOf(entry.topicId.toString())
+                    check(db.update(TABLE_HISTORY, fields, "$COLUMN_TOPIC_ID = ?", args) == 1)
+                    check(queryByTopicId(db, entry.topicId) == entry)
+                }
+                lastId = batch.last().topicId
+            }
+            if (enabled) db.execSQL("CREATE TABLE history_protection (format INTEGER)")
+            else db.execSQL("DROP TABLE history_protection")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        if (enabled) runCatching {
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        }
+    }
 
     data class ImportApplyResult(
         val added: Int,
@@ -394,6 +459,10 @@ object BrowsingHistoryRepository {
 
     private class HistoryDatabaseHelper(context: Context) :
         SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+
+        override fun onConfigure(database: SQLiteDatabase) {
+            database.rawQuery("PRAGMA secure_delete=ON", null).use { it.moveToFirst() }
+        }
 
         override fun onCreate(database: SQLiteDatabase) {
             database.execSQL(
