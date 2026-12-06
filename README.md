@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.2.2-Build2612050008`
+当前版本：`V0.2.3-Build2612061334`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2/ElmoSpace-Beta-V0.2.2-Build2612050008.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.3)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.3/ElmoSpace-Beta-V0.2.3-Build2612061334.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.3)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.2.2-Build2612050008.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.2/ElmoSpace-Beta-V0.2.2-Build2612050008.apk)
+[ElmoSpace-Beta-V0.2.3-Build2612061334.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.2.3/ElmoSpace-Beta-V0.2.3-Build2612061334.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,14 +58,12 @@
 
 ## 当前测试版更新重点
 
-`V0.2.2-Build2612050008` 主要包含以下调整：
+`V0.2.3-Build2612061334` 主要包含以下调整：
 
-- 重做平板横屏平行浏览。普通贴文、置顶公告和活动可在右侧打开，左侧保留首页；兼容菜单在左侧或右侧，以及经典和悬浮样式。
-- 分栏打开和关闭时，两侧平滑调整宽度。中途按返回或再点一篇贴文，动画会从当前位置继续。
-- 修复分栏时首页页眉变透明的问题，并改善右栏加载失败后的重试和快速切帖时的返回体验。
-- 平板宽屏设置改为双栏布局，左侧选择分类，右侧显示对应设置；修复选项显示成大块空白的问题。
-- 菜单滑行选择时，选中框会跟随手指并吸附到附近的选项，松手后才切换页面。
-- 适配 YTablet 视图下的悬浮菜单，按钮与滑动选择区域集中在上方 60%，下方留空；经典菜单不变。
+- 新增问题反馈：可在设置里选择反馈渠道，也可摇晃手机报告问题、框选截图并查看私密回执。
+- 版本设置新增「重新安装当前版本」。
+- 系统手势条融入页面底部，保留正常的系统手势。
+- 12 月 5 日至 12 日，首次打开 App 会显示追放三周年祝福和彩带。
 
 ## 隐私说明
 

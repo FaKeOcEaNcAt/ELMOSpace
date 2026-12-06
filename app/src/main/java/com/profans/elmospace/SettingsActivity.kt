@@ -54,6 +54,8 @@ import androidx.core.view.WindowInsetsCompat
 import java.util.Locale
 
 class SettingsActivity : ComponentActivity() {
+    internal fun shakeFeedbackScreenLabel(): String = getString(currentSettingsPage.titleRes)
+
     private lateinit var settingsTitle: TextView
     private lateinit var settingsContent: LinearLayout
     private lateinit var settingsContentScroll: ScrollView
@@ -244,6 +246,7 @@ class SettingsActivity : ComponentActivity() {
         bindCommunityNotificationSettings()
         findViewById<View>(R.id.privacyRow).setOnClickListener { openOfficialPath("/m/priSet") }
         findViewById<View>(R.id.feedbackRow).setOnClickListener { openOfficialPath("/m/feedback") }
+        findViewById<View>(R.id.appFeedbackCategoryRow).setOnClickListener { openAppFeedback() }
         findViewById<View>(R.id.logoutRow).setOnClickListener {
             openOfficialPath("/m/set", allowOfficialSettings = true)
         }
@@ -254,7 +257,7 @@ class SettingsActivity : ComponentActivity() {
             openExternalUrl(ELMOSPACE_GITHUB_RELEASES_URL)
         }
         findViewById<View>(R.id.aboutGithubIssuesRow).setOnClickListener {
-            openExternalUrl(ELMOSPACE_GITHUB_ISSUES_URL)
+            openAppFeedback()
         }
         findViewById<View>(R.id.aboutAuthorBilibiliRow).setOnClickListener {
             openExternalUrl(AUTHOR_BILIBILI_URL)
@@ -492,6 +495,9 @@ class SettingsActivity : ComponentActivity() {
         findViewById<View>(R.id.checkUpdateRow).setOnClickListener {
             checkUpdateManually()
         }
+        findViewById<View>(R.id.reinstallCurrentVersionRow).setOnClickListener {
+            AppUpdateUi.reinstallCurrentVersion(this)
+        }
         findViewById<View>(R.id.changelogRow).setOnClickListener { openChangelog() }
 
         findViewById<View>(R.id.clearCacheRow).setOnClickListener { clearWebCache() }
@@ -693,6 +699,8 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private fun openAppFeedback() = startActivity(Intent(this, FeedbackActivity::class.java))
+
     private fun showSettingsPage(page: SettingsPage, forward: Boolean = true) {
         if (settingsPageTransitionRunning || page == currentSettingsPage) return
         settingsPageTransitionRunning = true
@@ -738,6 +746,7 @@ class SettingsActivity : ComponentActivity() {
         }
         val visiblePage = if (useSettingsSidebar && page == SettingsPage.CATEGORIES) SettingsPage.DISPLAY else page
         currentSettingsPage = visiblePage
+        FeedbackLog.add(this, FeedbackLog.Page.SETTINGS, FeedbackLog.Event.OPENED)
         settingsTitle.setText(visiblePage.titleRes)
         settingsPages.forEach { (settingsPage, view) ->
             view.visibility = if (settingsPage == visiblePage ||
@@ -2463,7 +2472,6 @@ class SettingsActivity : ComponentActivity() {
         private const val LIKE_EFFECT_PREVIEW_SIZE_CALIBRATION = 0.75f
         private const val ELMOSPACE_GITHUB_REPO_URL = "https://github.com/FaKeOcEaNcAt/ELMOSpace"
         private const val ELMOSPACE_GITHUB_RELEASES_URL = "https://github.com/FaKeOcEaNcAt/ELMOSpace/releases"
-        private const val ELMOSPACE_GITHUB_ISSUES_URL = "https://github.com/FaKeOcEaNcAt/ELMOSpace/issues"
         private const val AUTHOR_BILIBILI_URL = "https://space.bilibili.com/323603999"
         private const val OFFICIAL_STORE_URL = "https://girlsfrontline.tmall.com/"
         private const val OFFICIAL_STORE_TAOBAO_DEEP_LINK =

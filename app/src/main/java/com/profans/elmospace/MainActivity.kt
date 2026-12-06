@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.ActivityOptions
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentResolver
@@ -15,6 +16,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -103,6 +105,9 @@ class MainActivity : ComponentActivity() {
     private var appliedDarkMode = false
     private var postUpdateDialog: AlertDialog? = null
     private var startupUpdateCheckPending = false
+    private var anniversaryDialog: Dialog? = null
+    private var startupUiResumed = false
+    private var mainWindowInsets: WindowInsetsCompat? = null
     private var unlockSessionTaskId = -1
     private var cachedLikeEffectId: String? = null
     private var cachedLikeEffectDataUrl: String? = null
@@ -218,6 +223,37 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    internal fun shakeFeedbackScreenLabel(): String {
+        val path = webView.url?.let { Uri.parse(it).path }?.trimEnd('/')
+        return when (path) {
+            "/m" -> getString(when (selectedTab) {
+                TAB_FOLLOW -> R.string.nav_follow
+                TAB_MESSAGES -> R.string.nav_messages
+                TAB_MINE -> R.string.nav_mine
+                else -> R.string.nav_home
+            }).replace(" ", "").let { label ->
+                if (tabletParallelBrowser.detailWebView == null) label else "$label / 平行浏览"
+            }
+            "/m/threadInfo" -> "贴文详情"
+            "/m/release", "/m/edit" -> "发布或编辑贴文"
+            "/m/login" -> "登录页"
+            else -> "社区网页"
+        }
+    }
+
+    internal fun isShakeFeedbackPageAvailable(): Boolean =
+        ::webView.isInitialized && webView.url?.let {
+            val uri = Uri.parse(it)
+            isInternalAppUri(uri) && uri.path?.trimEnd('/') !in setOf("/m/login", "/m/loading")
+        } == true && postUpdateDialog?.isShowing != true
+
+    private fun feedbackPage(url: String?): FeedbackLog.Page = when (url?.let { Uri.parse(it).path?.trimEnd('/') }) {
+        "/m" -> FeedbackLog.Page.HOME
+        "/m/threadInfo" -> FeedbackLog.Page.THREAD
+        "/m/release", "/m/edit" -> FeedbackLog.Page.EDITOR
+        else -> FeedbackLog.Page.COMMUNITY
+    }
+
     private fun prepareIntentNavigation(intent: Intent, targetUrl: String) {
         officialSettingsVisible =
             intent.getBooleanExtra(EXTRA_ALLOW_OFFICIAL_SETTINGS, false) && isSettingsUrl(targetUrl)
@@ -265,10 +301,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
-        if (isFinishing || isDestroyed || appliedDarkMode != AppTheme.isDarkMode(applicationContext) ||
+        startupUiResumed = true
+        showPendingStartupDialogs()
+    }
+
+    private fun showPendingStartupDialogs() {
+        if (!startupUiResumed || isFinishing || isDestroyed ||
+            appliedDarkMode != AppTheme.isDarkMode(applicationContext) ||
             DeviceUnlock.requiresUnlock(this)
         ) return
-        if (postUpdateDialog?.isShowing == true) return
+        if (anniversaryDialog?.isShowing == true || postUpdateDialog?.isShowing == true) return
+        if (AnniversaryCelebration.shouldShow(this)) {
+            anniversaryDialog = AnniversaryCelebration.show(this) {
+                anniversaryDialog = null
+                showPendingStartupDialogs()
+            }
+            return
+        }
         val version = PostUpdateNotice.pendingVersion(this)
         if (version == null) {
             runPendingStartupUpdateCheck()
@@ -306,6 +355,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        startupUiResumed = false
         communityNotifications.stop()
         CommunityRefreshJob.setCommunityVisible(this, false)
         super.onPause()
@@ -412,10 +462,35 @@ class MainActivity : ComponentActivity() {
 
     private fun applySystemBarInsets() {
         val root = findViewById<View>(R.id.rootContainer)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            if (mainWindowInsets != insets) {
+                mainWindowInsets = insets
+                updateBottomMenuContentInset()
+                if (isRootUrl(webView.url)) injectHideWebNavCss()
+            }
             insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    private fun updateMainSystemBarSpacing(menu: BottomMenuView) {
+        val insets = mainWindowInsets ?: return
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+        val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement())
+        val gestureBottom = if (Build.VERSION.SDK_INT >= 29 &&
+            !menu.isSideRail && menu.visibility == View.VISIBLE &&
+            navigation.bottom > 0 && navigation.bottom == bars.bottom &&
+            tappable.bottom == 0 && !insets.isVisible(WindowInsetsCompat.Type.ime())
+        ) navigation.bottom else 0
+        // The menu (rather than the root) now keeps actionable controls above this inset.
+        menu.applyBottomGestureInset(gestureBottom)
+        val root = findViewById<View>(R.id.rootContainer)
+        val bottom = bars.bottom - gestureBottom
+        if (root.paddingLeft != bars.left || root.paddingTop != bars.top ||
+            root.paddingRight != bars.right || root.paddingBottom != bottom
+        ) {
+            root.setPadding(bars.left, bars.top, bars.right, bottom)
         }
     }
 
@@ -555,6 +630,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            FeedbackLog.add(this@MainActivity, feedbackPage(url), FeedbackLog.Event.OPENED)
             verifyMainFrameHasVisibleContent(url)
             updateNativeChrome(url)
             injectImagePreviewObserver()
@@ -653,6 +729,7 @@ class MainActivity : ComponentActivity() {
             detail: RenderProcessGoneDetail
         ): Boolean {
             cancelMainFrameLoadWatchdog()
+            FeedbackLog.add(this@MainActivity, FeedbackLog.Page.COMMUNITY, FeedbackLog.Event.RENDERER_EXITED)
             if (!isFinishing && !isDestroyed) {
                 view.post { recreate() }
             }
@@ -728,6 +805,7 @@ class MainActivity : ComponentActivity() {
             detail: RenderProcessGoneDetail
         ): Boolean {
             tabletParallelBrowser.close(animate = false)
+            FeedbackLog.add(this@MainActivity, FeedbackLog.Page.THREAD, FeedbackLog.Event.RENDERER_EXITED)
             return true
         }
     }
@@ -1073,6 +1151,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateBottomMenuContentInset() {
         val menu = bottomNavigation as? BottomMenuView ?: return
+        updateMainSystemBarSpacing(menu)
         val params = contentFrame.layoutParams as? FrameLayout.LayoutParams ?: return
         val inset = if (!menu.isFloating && menu.visibility == View.VISIBLE) menu.layoutParams.height else 0
         if (params.bottomMargin != inset) {
@@ -3034,6 +3113,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showLoadError(url: String) {
+        FeedbackLog.add(this, feedbackPage(url), FeedbackLog.Event.LOAD_FAILED)
         cancelMainFrameLoadWatchdog()
         resetWebViewVisualState()
         pageHasMainFrameError = true
@@ -3301,6 +3381,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        anniversaryDialog?.setOnDismissListener(null)
+        anniversaryDialog?.dismiss()
+        anniversaryDialog = null
         postUpdateDialog?.dismiss()
         postUpdateDialog = null
         if (isFinishing && !isChangingConfigurations) {

@@ -101,11 +101,28 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
                 leftMargin = dp(if (floating) 16 else 0)
                 rightMargin = leftMargin
                 topMargin = 0
-                bottomMargin = dp(if (floating) 10 else 0)
+                bottomMargin = dp(if (floating) FLOATING_BOTTOM_MARGIN_DP else 0)
             }
         }
         selection.color = ContextCompat.getColor(context, R.color.nav_divider)
         lens.color = if (dark) 0x35384049 else 0x52FFFFFF
+    }
+
+    fun applyBottomGestureInset(inset: Int) {
+        if (isSideRail) return
+        val params = layoutParams as FrameLayout.LayoutParams
+        val height = if (isFloating) resources.getDimensionPixelSize(R.dimen.main_floating_nav_height)
+            else dp(CLASSIC_HEIGHT_DP) + inset
+        val margin = if (isFloating) dp(FLOATING_BOTTOM_MARGIN_DP) + inset else 0
+        if (params.height != height || params.bottomMargin != margin) {
+            params.height = height
+            params.bottomMargin = margin
+            layoutParams = params
+        }
+        val bottomPadding = if (isFloating) dp(6) else dp(4) + inset
+        if (paddingBottom != bottomPadding) {
+            setPadding(paddingLeft, paddingTop, paddingRight, bottomPadding)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -338,5 +355,6 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
 
     companion object {
         const val CLASSIC_HEIGHT_DP = 65
+        private const val FLOATING_BOTTOM_MARGIN_DP = 10
     }
 }

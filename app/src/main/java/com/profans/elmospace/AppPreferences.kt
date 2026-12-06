@@ -54,6 +54,8 @@ object AppPreferences {
     private const val KEY_PARALLEL_BROWSING = "parallel_browsing"
     private const val KEY_FLOATING_BOTTOM_MENU = "floating_bottom_menu"
     private const val KEY_BOTTOM_MENU_SLIDE = "bottom_menu_slide"
+    private const val KEY_SHAKE_FEEDBACK = "shake_feedback"
+    private const val KEY_FEEDBACK_LOG = "feedback_log"
     private const val KEY_BOTTOM_MENU_GLASS = "bottom_menu_glass"
     private const val KEY_TABLET_MENU_RIGHT = "tablet_menu_right"
     private const val KEY_ACCENT_COLOR_MODE = "accent_color_mode"
@@ -361,6 +363,21 @@ object AppPreferences {
 
     fun setFloatingBottomMenuEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(KEY_FLOATING_BOTTOM_MENU, enabled).apply()
+    }
+
+    fun isShakeFeedbackEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_SHAKE_FEEDBACK, true)
+
+    fun setShakeFeedbackEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_SHAKE_FEEDBACK, enabled).apply()
+    }
+
+    fun isFeedbackLogEnabled(context: Context): Boolean =
+        preferences(context).getBoolean(KEY_FEEDBACK_LOG, true)
+
+    fun setFeedbackLogEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_FEEDBACK_LOG, enabled).apply()
+        if (!enabled) FeedbackLog.clear()
     }
 
     fun isBottomMenuSlideEnabled(context: Context) =

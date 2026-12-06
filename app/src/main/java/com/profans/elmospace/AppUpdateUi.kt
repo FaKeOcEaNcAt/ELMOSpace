@@ -22,6 +22,34 @@ import java.util.concurrent.Executors
 object AppUpdateUi {
     private val executor = Executors.newSingleThreadExecutor()
     private var pendingInstallPermissionInfo: AppUpdateManager.ReleaseInfo? = null
+    private var lookingUpReinstall = false
+
+    fun reinstallCurrentVersion(activity: Activity) {
+        if (lookingUpReinstall) return
+        lookingUpReinstall = true
+        Toast.makeText(activity, R.string.reinstall_checking, Toast.LENGTH_SHORT).show()
+        executor.execute {
+            val result = runCatching { AppUpdateManager.findInstalledRelease(activity.applicationContext) }
+            activity.runOnUiThread {
+                lookingUpReinstall = false
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                val info = result.getOrNull()
+                if (info == null) {
+                    Toast.makeText(activity, if (result.isFailure) R.string.update_check_failed
+                        else R.string.reinstall_unavailable, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                AlertDialog.Builder(activity)
+                    .setTitle(R.string.reinstall_current_version)
+                    .setMessage(activity.getString(R.string.reinstall_confirm, activity.getString(R.string.version_display)))
+                    .setNegativeButton(R.string.permission_cancel, null)
+                    .setPositiveButton(R.string.reinstall_current_version) { _, _ ->
+                        startSelectedUpdateFlow(activity, info)
+                    }
+                    .show()
+            }
+        }
+    }
 
     fun checkForUpdate(activity: Activity, manual: Boolean) {
         if (manual) {

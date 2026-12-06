@@ -221,6 +221,16 @@
                     android:text="@string/settings_category_information" />
                 <LinearLayout style="@style/SettingsCard">
                     <LinearLayout
+                        android:id="@+id/appFeedbackCategoryRow"
+                        style="@style/SettingsCategoryTile">
+                        <ImageView style="@style/SettingsCategoryIcon"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_nav_messages" />
+                        <TextView style="@style/SettingsCategoryTitle" android:text="@string/about_github_issues" />
+                        <TextView style="@style/SettingsCategoryChevron" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" android:layout_marginStart="56dp" android:layout_marginEnd="16dp" />
+                    <LinearLayout
                         android:id="@+id/versionCategoryRow"
                         style="@style/SettingsCategoryTile">
                         <ImageView
@@ -1950,6 +1960,13 @@
                                 style="@style/SettingsRowSummary"
                                 android:text="@string/check_update_summary" />
                         </LinearLayout>
+                        <TextView style="@style/SettingsArrow" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout
+                        android:id="@+id/reinstallCurrentVersionRow"
+                        style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/reinstall_current_version" />
                         <TextView style="@style/SettingsArrow" />
                     </LinearLayout>
                     <View style="@style/SettingsDivider" />

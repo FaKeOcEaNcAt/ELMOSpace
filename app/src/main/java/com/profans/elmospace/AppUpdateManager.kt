@@ -25,21 +25,52 @@ object AppUpdateManager {
     private const val UPDATE_CACHE_DIR = "app_updates"
 
     fun checkLatest(context: Context): CheckResult {
-        val response = httpGet(context, LATEST_RELEASE_API)
-        val json = JSONObject(response)
+        val json = JSONObject(checkNotNull(httpGet(context, LATEST_RELEASE_API)))
+        val apkAsset = findApkAsset(json.optJSONArray("assets")) ?: return CheckResult.NoApk
+        val info = readRelease(json, apkAsset) ?: return CheckResult.MissingChecksum
+        return if (info.versionCode > currentVersionCode(context)) {
+            CheckResult.UpdateAvailable(info)
+        } else {
+            CheckResult.UpToDate
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun findInstalledRelease(context: Context): ReleaseInfo? {
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        val name = installed.versionName ?: return null
+        if (!Regex("""\d+\.\d+\.\d+""").matches(name)) return null
+        val build = Regex("""^V${Regex.escape(name)}\s+Build(\d+)$""")
+            .matchEntire(context.getString(R.string.version_display))?.groupValues?.get(1) ?: return null
+        val tag = "Beta测试版V$name"
+        val json = JSONObject(httpGet(context, LATEST_RELEASE_API.removeSuffix("/latest") + "/tags/" + Uri.encode(tag),
+            missingAllowed = true) ?: return null)
+        if (json.optString("tag_name") != tag ||
+            parseVersionCode(json.optString("body")).toLong() != installed.longVersionCode
+        ) return null
+        val apkName = "ElmoSpace-Beta-V$name-Build$build.apk"
+        val assets = json.optJSONArray("assets") ?: return null
+        val apk = (0 until assets.length()).asSequence().mapNotNull(assets::optJSONObject)
+            .firstOrNull { it.optString("name") == apkName } ?: return null
+        val url = Uri.parse(apk.optString("browser_download_url"))
+        if (url.scheme != "https" || url.encodedAuthority != "github.com" ||
+            url.path != "/FaKeOcEaNcAt/ELMOSpace/releases/download/$tag/$apkName"
+        ) return null
+        return readRelease(json, apk)?.copy(reinstall = true)
+    }
+
+    private fun readRelease(json: JSONObject, apkAsset: JSONObject): ReleaseInfo? {
         val body = json.optString("body")
         val versionCode = parseVersionCode(body)
         val versionName = parseVersionName(json, body)
         val releaseTitle = json.optString("name").ifBlank { "Beta测试版$versionName" }
         val releaseUrl = json.optString("html_url").ifBlank { json.optString("url") }
         val publishedAt = json.optString("published_at")
-        val apkAsset = findApkAsset(json.optJSONArray("assets"))
-            ?: return CheckResult.NoApk
         val digest = apkAsset.optString("digest")
         val sha256 = parseSha256FromDigest(digest) ?: parseSha256FromBody(body)
-        if (sha256.isNullOrBlank()) return CheckResult.MissingChecksum
+        if (sha256.isNullOrBlank()) return null
 
-        val info = ReleaseInfo(
+        return ReleaseInfo(
             versionCode = versionCode,
             versionName = versionName,
             title = releaseTitle,
@@ -52,11 +83,6 @@ object AppUpdateManager {
             sha256 = sha256.lowercase(Locale.US),
             changelog = parseChangelog(body)
         )
-        return if (info.versionCode > currentVersionCode(context)) {
-            CheckResult.UpdateAvailable(info)
-        } else {
-            CheckResult.UpToDate
-        }
     }
 
     fun downloadAndVerify(
@@ -145,6 +171,12 @@ object AppUpdateManager {
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
             }
+            if (info.reinstall && !isInstalledVersionArchive(context, target)) {
+                target.delete()
+                return DownloadAttemptResult.Done(
+                    DownloadResult.Failure("安装包与当前安装版本不一致，已停止重新安装")
+                )
+            }
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
@@ -185,7 +217,16 @@ object AppUpdateManager {
         File(context.cacheDir, UPDATE_CACHE_DIR).deleteRecursively()
     }
 
-    private fun httpGet(context: Context, url: String): String {
+    @Suppress("DEPRECATION")
+    private fun isInstalledVersionArchive(context: Context, apk: File): Boolean {
+        val manager = context.packageManager
+        val installed = manager.getPackageInfo(context.packageName, 0)
+        val candidate = manager.getPackageArchiveInfo(apk.absolutePath, 0) ?: return false
+        return candidate.packageName == installed.packageName && candidate.versionName == installed.versionName &&
+            candidate.longVersionCode == installed.longVersionCode
+    }
+
+    private fun httpGet(context: Context, url: String, missingAllowed: Boolean = false): String? {
         val connection = AppNetworkProxy.openHttpConnection(context, url).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
@@ -196,6 +237,7 @@ object AppUpdateManager {
             connect()
         }
         try {
+            if (missingAllowed && connection.responseCode == 404) return null
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("检查更新失败，请检查网络后重试")
             }
@@ -310,7 +352,8 @@ object AppUpdateManager {
         val apkSize: Long,
         val apkDownloadUrl: String,
         val sha256: String,
-        val changelog: String
+        val changelog: String,
+        val reinstall: Boolean = false
     )
 
     sealed class CheckResult {
