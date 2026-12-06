@@ -9,14 +9,18 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 object AppUpdateManager {
-    private const val LATEST_RELEASE_API =
-        "https://api.github.com/repos/FaKeOcEaNcAt/ELMOSpace/releases/latest"
+    private const val GITHUB_REPOSITORY = "FaKeOcEaNcAt/ELMOSpace"
+    internal const val GITHUB_REPO_URL = "https://github.com/$GITHUB_REPOSITORY"
+    internal const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
+    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest"
+    private const val SHARE_LOOKUP_TIMEOUT_MS = 8_000
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val DOWNLOAD_READ_TIMEOUT_MS = 300_000
@@ -34,6 +38,28 @@ object AppUpdateManager {
             CheckResult.UpToDate
         }
     }
+
+    internal fun findLatestShareApk(context: Context): ShareApk? {
+        val response = httpGet(context, LATEST_RELEASE_API, requestTimeoutMs = SHARE_LOOKUP_TIMEOUT_MS)
+            ?: return null
+        val json = JSONObject(response)
+        val tag = json.optString("tag_name")
+        val apk = findApkAsset(json.optJSONArray("assets")) { asset ->
+            asset.optString("state", "uploaded") == "uploaded" &&
+                isOwnReleaseApkUrl(asset.optString("browser_download_url"), tag, asset.optString("name"))
+        } ?: return null
+        return ShareApk(parseVersionName(json, json.optString("body")), apk.getString("browser_download_url"))
+    }
+
+    internal fun isOwnReleaseApkUrl(url: String, tag: String, apkName: String): Boolean {
+        if (tag.isBlank() || !apkName.endsWith(".apk", ignoreCase = true)) return false
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        return uri.scheme == "https" && uri.rawAuthority == "github.com" &&
+            uri.path == "/$GITHUB_REPOSITORY/releases/download/$tag/$apkName" &&
+            uri.rawQuery == null && uri.rawFragment == null
+    }
+
+    internal data class ShareApk(val versionName: String, val downloadUrl: String)
 
     @Suppress("DEPRECATION")
     fun findInstalledRelease(context: Context): ReleaseInfo? {
@@ -54,7 +80,7 @@ object AppUpdateManager {
             .firstOrNull { it.optString("name") == apkName } ?: return null
         val url = Uri.parse(apk.optString("browser_download_url"))
         if (url.scheme != "https" || url.encodedAuthority != "github.com" ||
-            url.path != "/FaKeOcEaNcAt/ELMOSpace/releases/download/$tag/$apkName"
+            url.path != "/$GITHUB_REPOSITORY/releases/download/$tag/$apkName"
         ) return null
         return readRelease(json, apk)?.copy(reinstall = true)
     }
@@ -226,17 +252,22 @@ object AppUpdateManager {
             candidate.longVersionCode == installed.longVersionCode
     }
 
-    private fun httpGet(context: Context, url: String, missingAllowed: Boolean = false): String? {
+    private fun httpGet(
+        context: Context,
+        url: String,
+        missingAllowed: Boolean = false,
+        requestTimeoutMs: Int? = null
+    ): String? {
         val connection = AppNetworkProxy.openHttpConnection(context, url).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+            connectTimeout = requestTimeoutMs ?: CONNECT_TIMEOUT_MS
+            readTimeout = requestTimeoutMs ?: READ_TIMEOUT_MS
             requestMethod = "GET"
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             setRequestProperty("User-Agent", "ELMOSpace-Android")
-            connect()
         }
         try {
+            connection.connect()
             if (missingAllowed && connection.responseCode == 404) return null
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("检查更新失败，请检查网络后重试")
@@ -247,12 +278,12 @@ object AppUpdateManager {
         }
     }
 
-    private fun findApkAsset(assets: JSONArray?): JSONObject? {
+    private fun findApkAsset(assets: JSONArray?, matches: (JSONObject) -> Boolean = { true }): JSONObject? {
         if (assets == null) return null
         for (index in 0 until assets.length()) {
             val asset = assets.optJSONObject(index) ?: continue
             val name = asset.optString("name")
-            if (name.endsWith(".apk", ignoreCase = true)) return asset
+            if (name.endsWith(".apk", ignoreCase = true) && matches(asset)) return asset
         }
         return null
     }

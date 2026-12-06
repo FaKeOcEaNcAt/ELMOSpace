@@ -118,6 +118,10 @@
     <string name="settings_security_section">安全</string>
     <string name="device_security_check">设备安全环境检测</string>
     <string name="device_security_check_summary">每次启动检测设备的OEM锁定状态和设备是否获取Root权限</string>
+    <string name="device_unlock_title">生物传感器验证登录</string>
+    <string name="device_unlock_help">开启后，重新启动应用时需通过系统身份验证才能进入。可用方式取决于设备设置，例如指纹或锁屏 PIN。</string>
+    <string name="history_protection_title">增强安全防护</string>
+    <string name="history_protection_help">加密本机浏览记录的标题、作者和链接，不影响登录状态。手动导出的 ZIP 不加密，请妥善保管。</string>
     <string name="device_security_warning_title">设备安全风险提示</string>
     <string name="device_security_warning_message">设备可能已 Root/OEM锁定已解除，登录信息可能被其他高权限程序读取，请注意个人信息安全</string>
     <string name="device_security_do_not_remind">下次不再提醒</string>
@@ -178,7 +182,6 @@
     <string name="sign_refresh_home_summary">关闭后可以避免因为刷新后重置想要浏览的贴文位置</string>
     <string name="sign_refresh_notice_message">可以在设置里面关闭自动更新签到状态（自动刷新界面以实现签到状态更新）</string>
     <string name="scheduled_sign_in">每日定时自动签到</string>
-    <string name="scheduled_sign_in_summary">到达设定时间后通过系统精确闹钟短暂运行</string>
     <string name="auto_exchange">签到后自动兑换</string>
     <string name="auto_exchange_summary">正式定时签到完成后，按你选择的资源和积分底线自动兑换</string>
     <string name="auto_exchange_resources">自动兑换资源</string>
@@ -207,6 +210,7 @@
     <string name="auto_exchange_long_cycle_title">确认加入自动兑换</string>
     <string name="auto_exchange_long_cycle_message">%1$s 是%2$s限购资源，兑换后不可撤销。是否加入自动兑换？</string>
     <string name="sign_in_time">定时签到执行时间</string>
+    <string name="sign_in_time_help">设置每日定时签到的计划时间。开启每日定时自动签到后可修改。</string>
     <string name="test_scheduled_sign_in">测试定时签到</string>
     <string name="test_scheduled_sign_in_summary">安排 30 秒后的临时定时签到，用于验证当前系统后台限制下是否可触发</string>
     <string name="clear_cache">清除缓存</string>
@@ -284,12 +288,18 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.3.0 Build2612061541</string>
+    <string name="version_display">V0.3.1 Build2612062055</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
     <string name="about_github_repo">ElmoSpace GitHub 仓库</string>
     <string name="about_github_releases">GitHub Release</string>
+    <string name="share_app">分享本 App</string>
+    <string name="share_app_fetching">正在获取最新下载链接…</string>
+    <string name="share_app_copied">已复制分享文本</string>
+    <string name="share_app_apk_link">GitHub 最新 APK（%1$s）：\n%2$s</string>
+    <string name="share_app_release_link">GitHub 最新发布页：\n%1$s</string>
+    <string name="share_app_text">艾莫空间 ElmoSpace · 刷追放社区，更顺手。\n《少女前线2：追放》社区的非官方 Android 客户端。支持深色模式、浏览历史、定时签到与积分兑换、社区消息提醒、自定义点赞特效和平板平行浏览。\n\nGitHub 仓库主页：%1$s\n%2$s\n\n可在浏览器打开下载链接。如果下载较慢，可尝试切换网络。</string>
     <string name="about_github_issues">反馈问题</string>
     <string name="about_author_bilibili">作者 BiliBili 账号</string>
     <string name="about_links_section">相关链接</string>
@@ -299,7 +309,7 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v045_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v046_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -351,11 +361,18 @@
     <string name="community_notifications_settings">通知管理</string>
     <string name="community_notifications_section">社区消息</string>
     <string name="community_notifications_all">全部社区通知</string>
-    <string name="community_notifications_summary">登录社区后，App 在前台约每分钟检查一次消息。首次检查时，已有消息不会发出提醒。</string>
+    <string name="community_notifications_summary">总开关控制社区系统通知和应用内浮窗。登录后按设置的间隔检查新消息，首次检查不会提醒已有消息。</string>
     <string name="community_background_section">后台刷新</string>
     <string name="community_background_enabled">后台刷新社区通知</string>
-    <string name="community_background_summary">开启后可调整通知分类和后台刷新间隔。关闭后台刷新时，前台仍按已保存的分类提醒。省电策略或网络状况可能延后后台刷新。</string>
+    <string name="community_background_summary">开启后可调整系统通知分类和后台刷新间隔。关闭后台刷新不影响单独开启的前台刷新。省电策略或网络状况可能延后后台刷新。</string>
     <string name="community_background_interval">后台刷新间隔</string>
+    <string name="community_foreground_section">前台刷新</string>
+    <string name="community_foreground_interval">前台刷新间隔</string>
+    <string name="community_foreground_help">在 App 内浏览社区时检查新消息，可独立设置刷新间隔。关闭后不会显示应用内通知浮窗。</string>
+    <string name="community_foreground_interval_help">可设置 1 分钟至 1 天，不影响后台刷新间隔。</string>
+    <string name="community_banner_section">应用内通知浮窗</string>
+    <string name="community_banner_help">开启后，前台发现此类新消息时显示浮窗。点击可直达对应消息分类，不需要系统通知权限。</string>
+    <string name="community_foreground_battery_message">前台每 %1$d 分钟刷新一次，可能增加流量和耗电。是否继续？</string>
     <string name="community_background_minutes">%1$d 分钟</string>
     <string name="community_background_one_day">1 天</string>
     <string name="community_background_interval_hint">输入 1–1440 分钟</string>
@@ -368,7 +385,7 @@
     <string name="community_notifications_notice">站内通知</string>
     <string name="community_notifications_system_section">系统通知</string>
     <string name="community_notifications_system_settings">管理 App 的系统通知</string>
-    <string name="community_notifications_permission_message">允许艾莫空间发送系统通知，以接收已开启的社区消息提醒。</string>
+    <string name="community_notifications_permission_message">允许艾莫空间发送系统通知，以便在通知栏接收社区消息。应用内通知浮窗不需要此权限。</string>
     <plurals name="community_notification_reply">
         <item quantity="other">有 %d 条新的评论或回复</item>
     </plurals>
@@ -397,6 +414,7 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v046_body">• 「关于」新增「分享本 App」，可复制应用简介、GitHub 仓库和最新 APK 下载链接。\n• 「通知管理」新增独立的前台刷新间隔，可按类型开启应用内通知浮窗，点按直达对应消息分类。\n• 首页轮播图滑到最后一张后可继续左滑回到第一张，圆点随图片切换。\n• 从二级设置返回时保留一级菜单的滚动位置；「安全」和「签到模块」的功能说明可点问号查看。\n• 完善回帖输入框、附件图标、表情面板、话题详情、首页官方栏目及游戏数据的深色模式；修复消息快回被底部菜单遮挡的问题。</string>
     <string name="changelog_v045_title">V0.3.0 Build2612061541</string>
     <string name="changelog_v045_body">• 首页新增下拉刷新，拉到提示「松手刷新」后松手才会刷新。\n• 打开贴文后返回首页，可继续从原来的位置浏览。首页和贴文的页眉固定，正文就绪后先显示文字，图片在各自的位置继续加载。\n• 贴文进入动画可选择「经典」或「扩散」。优化首页快捷入口的进出过渡；平板平行浏览只保留分栏动画和加载骨架。\n• 优化底栏滑行吸附和系统手势条渐变，开启或关闭深色模式时使用淡变过渡。\n• 浏览体验设置的功能说明改为点问号查看，修复调色盘上下拖动时页面跟着滚动的问题。\n• 关于页支持点按复制版本号；官方微信入口复制公众号名称后打开微信，方便手动搜索。\n• 自动兑换可手动输入积分保留底线，余额低于底线时不执行兑换。</string>
     <string name="changelog_v044_title">V0.2.3 Build2612061334</string>

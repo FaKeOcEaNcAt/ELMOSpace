@@ -51,6 +51,11 @@
                 <TextView style="@style/AboutParagraph" android:text="@string/current_version_changelog_body" />
             </LinearLayout>
 
+            <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="22dp" android:text="@string/changelog_v045_title" />
+            <LinearLayout style="@style/SettingsCard" android:padding="18dp">
+                <TextView style="@style/AboutParagraph" android:text="@string/changelog_v045_body" />
+            </LinearLayout>
+
             <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="22dp" android:text="@string/changelog_v044_title" />
             <LinearLayout style="@style/SettingsCard" android:padding="18dp">
                 <TextView style="@style/AboutParagraph" android:text="@string/changelog_v044_body" />

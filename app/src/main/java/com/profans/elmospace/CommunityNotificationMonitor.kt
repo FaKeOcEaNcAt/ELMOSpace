@@ -29,7 +29,11 @@ enum class CommunityMessageType(val apiId: Int, val labelRes: Int, val summaryRe
     val notificationId: Int get() = 4500 + apiId
 }
 
-class CommunityNotificationMonitor(context: Context, private val webView: WebView? = null) {
+class CommunityNotificationMonitor(
+    context: Context,
+    private val webView: WebView? = null,
+    private val showBanner: (CommunityMessageType, Int) -> Unit = { _, _ -> }
+) {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
@@ -40,6 +44,7 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
     private var reading = false
     private var generation = 0
     private var nextRequestAt = 0L
+    private var intervalMs = 0L
 
     fun start() {
         active = true
@@ -60,16 +65,21 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
 
     fun refresh() {
         val view = webView ?: return
-        if (!active || reading || !AppPreferences.areCommunityNotificationsEnabled(context)) return
+        if (!active || reading || !foregroundEnabled()) return
         main.removeCallbacks(poll)
-        if (!manager.areNotificationsEnabled()) return
+        if (CommunityMessageType.entries.none(::isForegroundTypeEnabled)) return
+        val configuredInterval = AppPreferences.getCommunityForegroundMinutes(context) * 60_000L
+        if (intervalMs != configuredInterval) {
+            intervalMs = configuredInterval
+            nextRequestAt = 0L
+        }
         val wait = nextRequestAt - SystemClock.elapsedRealtime()
         if (wait > 0) {
             main.postDelayed(poll, wait)
             return
         }
         if (!isCommunityPage()) {
-            main.postDelayed(poll, INTERVAL_MS)
+            main.postDelayed(poll, intervalMs)
             return
         }
 
@@ -84,12 +94,12 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
                 return@evaluateJavascript
             }
             val accountKey = prepareSession(token)
-            val types = CommunityMessageType.entries.filter(::isTypeEnabled)
+            val types = CommunityMessageType.entries.filter(::isForegroundTypeEnabled)
             if (types.isEmpty()) {
                 finish()
                 return@evaluateJavascript
             }
-            nextRequestAt = SystemClock.elapsedRealtime() + INTERVAL_MS
+            nextRequestAt = SystemClock.elapsedRealtime() + intervalMs
             executor.execute {
                 val messages = fetchBatches(types, token)
                 main.post { deliverIfCurrent(request, token, accountKey, messages) }
@@ -113,9 +123,9 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
             if (!isCurrent(request)) return@evaluateJavascript
             if (isCommunityPage() && decodeToken(value) == token &&
                 tracker.getString(KEY_SESSION, null) == accountKey &&
-                AppPreferences.areCommunityNotificationsEnabled(context) && manager.areNotificationsEnabled()
+                foregroundEnabled()
             ) {
-                publish(batches)
+                publish(batches, foreground = true)
             }
             finish()
         }
@@ -127,7 +137,7 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
         executor.execute {
             val token = AppPreferences.getSignAuthToken(context)
             val batches = if (token.isBlank()) emptyList() else {
-                fetchBatches(CommunityMessageType.entries.filter(::isTypeEnabled), token)
+                fetchBatches(CommunityMessageType.entries.filter(::isSystemTypeEnabled), token)
             }
             val sessionStillValid = token.isNotBlank() && token == AppPreferences.getSignAuthToken(context)
             main.post {
@@ -157,29 +167,42 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
         return key
     }
 
-    private fun publish(batches: List<Pair<CommunityMessageType, List<CommunityMessage>>>) {
-        for ((type, messages) in batches) if (isTypeEnabled(type)) updateSeen(type, messages)
+    private fun publish(batches: List<Pair<CommunityMessageType, List<CommunityMessage>>>, foreground: Boolean = false) {
+        for ((type, messages) in batches) {
+            val system = isSystemTypeEnabled(type)
+            val banner = foreground && AppPreferences.isCommunityBannerTypeEnabled(context, type)
+            if (system || banner) updateSeen(type, messages, system, banner)
+        }
     }
 
     private fun finish() {
         reading = false
         val remaining = nextRequestAt - SystemClock.elapsedRealtime()
-        main.postDelayed(poll, if (remaining > 0) remaining else INTERVAL_MS)
+        main.postDelayed(poll, if (remaining > 0) remaining else intervalMs)
     }
 
     private fun isCurrent(request: Int) = active && request == generation
 
     private fun isCommunityPage() = webView?.url?.let { WebRouteRules.isInternalMobileUri(Uri.parse(it)) } == true
 
-    private fun isTypeEnabled(type: CommunityMessageType): Boolean =
-        AppPreferences.isCommunityNotificationTypeEnabled(context, type) &&
+    private fun foregroundEnabled() = AppPreferences.areCommunityNotificationsEnabled(context) &&
+        AppPreferences.isCommunityForegroundEnabled(context)
+
+    private fun isForegroundTypeEnabled(type: CommunityMessageType) =
+        isSystemTypeEnabled(type) || AppPreferences.isCommunityBannerTypeEnabled(context, type)
+
+    private fun isSystemTypeEnabled(type: CommunityMessageType): Boolean =
+        manager.areNotificationsEnabled() && AppPreferences.isCommunityNotificationTypeEnabled(context, type) &&
             context.getSystemService(NotificationManager::class.java)
                 .getNotificationChannel(type.channelId)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    private fun updateSeen(type: CommunityMessageType, messages: List<CommunityMessage>) {
+    private fun updateSeen(type: CommunityMessageType, messages: List<CommunityMessage>, system: Boolean, banner: Boolean) {
         val key = type.channelId
         val delta = updateCommunityMessageHistory(tracker.getString(key, null), messages)
-        if (delta.newUnread > 0) postNotification(type, delta.newUnread)
+        if (delta.newUnread > 0) {
+            if (system) postNotification(type, delta.newUnread)
+            if (banner) showBanner(type, delta.newUnread)
+        }
         if (messages.none { !it.read }) manager.cancel(type.notificationId)
         tracker.edit().putString(key, delta.baseline).apply()
     }
@@ -256,7 +279,6 @@ class CommunityNotificationMonitor(context: Context, private val webView: WebVie
         const val ACTION_OPEN_MESSAGES = "com.profans.elmospace.action.OPEN_COMMUNITY_MESSAGES"
         private const val TRACKER_PREFS = "community_notification_history"
         private const val KEY_SESSION = "session_fingerprint"
-        private const val INTERVAL_MS = 60_000L
         private const val TIMEOUT_MS = 5_000
         private const val PAGE_SIZE = 20
         private const val MAX_RESPONSE_CHARS = 256_000

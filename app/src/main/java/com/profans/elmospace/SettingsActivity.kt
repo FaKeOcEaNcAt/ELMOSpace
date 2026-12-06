@@ -53,6 +53,8 @@ import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
+import androidx.lifecycle.Lifecycle
 import java.util.Locale
 
 class SettingsActivity : ComponentActivity() {
@@ -61,6 +63,8 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var settingsTitle: TextView
     private lateinit var settingsContent: LinearLayout
     private lateinit var settingsContentScroll: ScrollView
+    private var settingsSidebarScroll: ScrollView? = null
+    private var categoryScrollY = 0
     private val settingsPages = mutableMapOf<SettingsPage, View>()
     private val settingsHelp by lazy { SettingsHelpBubble(this) }
     private var currentSettingsPage = SettingsPage.CATEGORIES
@@ -183,6 +187,8 @@ class SettingsActivity : ComponentActivity() {
         settingsTitle = findViewById(R.id.settingsTitle)
         settingsContent = findViewById(R.id.settingsContent)
         settingsContentScroll = findViewById(R.id.settingsContentScroll)
+        // This ScrollView is shared by every page; only the category offset is restored.
+        settingsContentScroll.isSaveEnabled = false
         applyTabletContentWidthWhenReady()
         initializeSettingsPages()
         configureSettingsSidebar()
@@ -260,10 +266,13 @@ class SettingsActivity : ComponentActivity() {
             openOfficialPath("/m/set", allowOfficialSettings = true)
         }
         findViewById<View>(R.id.aboutGithubRepoRow).setOnClickListener {
-            openExternalUrl(ELMOSPACE_GITHUB_REPO_URL)
+            openExternalUrl(AppUpdateManager.GITHUB_REPO_URL)
         }
         findViewById<View>(R.id.aboutGithubReleasesRow).setOnClickListener {
-            openExternalUrl(ELMOSPACE_GITHUB_RELEASES_URL)
+            openExternalUrl(AppUpdateManager.GITHUB_RELEASES_URL)
+        }
+        findViewById<TextView>(R.id.aboutShareAppRow).apply {
+            setOnClickListener { copyAppShareText(this) }
         }
         findViewById<View>(R.id.aboutGithubIssuesRow).setOnClickListener {
             openAppFeedback()
@@ -541,8 +550,11 @@ class SettingsActivity : ComponentActivity() {
         updatePermissionStatuses()
         updateCacheSize()
         updateStorageSpace()
-        bindBrowsingExperienceHelp()
+        bindSettingsOptionHelp()
         bindThreadAnimationPicker()
+        categoryScrollY = (savedInstanceState?.getInt(KEY_CATEGORY_SCROLL_Y)
+            ?: intent.getIntExtra(MainActivity.EXTRA_SETTINGS_CATEGORY_SCROLL_Y, 0)).coerceAtLeast(0)
+        settingsSidebarScroll?.doOnNextLayout { sidebar -> sidebar.scrollTo(0, categoryScrollY) }
         val restoredPage = savedInstanceState
             ?.getString(KEY_SETTINGS_PAGE)
             ?.let { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
@@ -569,6 +581,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         credentialTarget?.let { outState.putBoolean("unlockTarget", it) }
         outState.putString(KEY_SETTINGS_PAGE, currentSettingsPage.name)
+        outState.putInt(KEY_CATEGORY_SCROLL_Y, currentCategoryScrollY())
         pendingThemeCover?.let { outState.putInt(KEY_THEME_COVER, it) }
         super.onSaveInstanceState(outState)
     }
@@ -665,6 +678,7 @@ class SettingsActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+        settingsSidebarScroll = sidebar
         val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val index = root.indexOfChild(settingsContentScroll)
         root.removeViewAt(index)
@@ -719,10 +733,22 @@ class SettingsActivity : ComponentActivity() {
 
     private fun openAppFeedback() = startActivity(Intent(this, FeedbackActivity::class.java))
 
-    private fun bindBrowsingExperienceHelp() {
+    private fun bindSettingsOptionHelp() {
         fun help(row: Int, @StringRes vararg description: Int) {
             settingsHelp.bind(findViewById(row), description.joinToString("\n\n") { getString(it) })
         }
+        help(R.id.deviceSecurityCheckRow, R.string.device_security_check_summary)
+        help(R.id.deviceUnlockRow, R.string.device_unlock_help)
+        help(R.id.historyProtectionRow, R.string.history_protection_help)
+        help(R.id.autoSignRow, R.string.auto_sign_in_summary)
+        help(R.id.signRefreshRow, R.string.sign_refresh_home_summary)
+        help(R.id.scheduledSignRow, R.string.scheduled_service_notice)
+        help(R.id.timeRow, R.string.sign_in_time_help)
+        help(R.id.autoExchangeRow, R.string.auto_exchange_summary)
+        help(R.id.autoExchangeResourceRow, R.string.auto_exchange_resources_summary)
+        help(R.id.autoExchangeReserveRow, R.string.auto_exchange_reserve_score_summary)
+        help(R.id.testScheduledSignRow, R.string.test_scheduled_sign_in_summary)
+
         help(R.id.darkModeRow, R.string.dark_mode_adaptation_notice)
         help(R.id.accentColorRow, R.string.accent_color_option_help)
         help(R.id.splashAnimationRow, R.string.splash_animation_option_help)
@@ -751,6 +777,12 @@ class SettingsActivity : ComponentActivity() {
         help(R.id.communityNoticeRow, R.string.community_notice_option_help)
         help(R.id.communityBackgroundRow, R.string.community_background_summary)
         help(R.id.communityBackgroundIntervalRow, R.string.community_interval_option_help)
+        help(R.id.communityForegroundRow, R.string.community_foreground_help)
+        help(R.id.communityForegroundIntervalRow, R.string.community_foreground_interval_help)
+        help(R.id.communityBannerReplyRow, R.string.community_banner_help)
+        help(R.id.communityBannerLikeRow, R.string.community_banner_help)
+        help(R.id.communityBannerFollowRow, R.string.community_banner_help)
+        help(R.id.communityBannerNoticeRow, R.string.community_banner_help)
         help(R.id.communitySystemNotificationRow, R.string.community_system_option_help)
     }
 
@@ -770,6 +802,9 @@ class SettingsActivity : ComponentActivity() {
 
     private fun showSettingsPage(page: SettingsPage, forward: Boolean = true) {
         if (settingsPageTransitionRunning || page == currentSettingsPage) return
+        if (currentSettingsPage == SettingsPage.CATEGORIES) {
+            categoryScrollY = currentCategoryScrollY()
+        }
         settingsPageTransitionRunning = true
         if (currentSettingsPage == SettingsPage.INTERACTION && page != SettingsPage.INTERACTION) {
             stopLikeEffectPreview()
@@ -835,8 +870,15 @@ class SettingsActivity : ComponentActivity() {
         }
         settingsContent.translationX = 0f
         settingsContent.alpha = 1f
-        settingsContentScroll.post { settingsContentScroll.scrollTo(0, 0) }
+        settingsContentScroll.doOnNextLayout { scroll ->
+            if (currentSettingsPage == visiblePage) {
+                scroll.scrollTo(0, if (visiblePage == SettingsPage.CATEGORIES) categoryScrollY else 0)
+            }
+        }
     }
+
+    private fun currentCategoryScrollY(): Int = settingsSidebarScroll?.scrollY
+        ?: if (currentSettingsPage == SettingsPage.CATEGORIES) settingsContentScroll.scrollY else categoryScrollY
 
     private fun showTimePicker() {
         if (!scheduledSwitch.isChecked) return
@@ -2133,12 +2175,17 @@ class SettingsActivity : ComponentActivity() {
         val backgroundRow = findViewById<View>(R.id.communityBackgroundRow)
         val intervalRow = findViewById<View>(R.id.communityBackgroundIntervalRow)
         val categoryControls = mutableListOf<View>()
+        val foreground = findViewById<Switch>(R.id.communityForegroundSwitch)
+        val foregroundRow = findViewById<View>(R.id.communityForegroundRow)
+        val foregroundInterval = findViewById<View>(R.id.communityForegroundIntervalRow)
+        val bannerControls = mutableListOf<View>()
         master.isChecked = AppPreferences.areCommunityNotificationsEnabled(this)
         if (!master.isChecked && AppPreferences.isCommunityBackgroundEnabled(this)) {
             AppPreferences.setCommunityBackgroundEnabled(this, false)
             CommunityRefreshJob.reconfigure(this)
         }
         background.isChecked = AppPreferences.isCommunityBackgroundEnabled(this)
+        foreground.isChecked = AppPreferences.isCommunityForegroundEnabled(this)
 
         fun updateControls() {
             backgroundRow.isEnabled = master.isChecked
@@ -2150,6 +2197,14 @@ class SettingsActivity : ComponentActivity() {
             categoryControls.forEach { control ->
                 control.isEnabled = enabled
                 if (control !is Switch) control.alpha = if (enabled) 1f else 0.45f
+            }
+            foreground.isEnabled = master.isChecked
+            foregroundRow.isEnabled = master.isChecked
+            foregroundRow.alpha = if (master.isChecked) 1f else 0.45f
+            val bannersEnabled = master.isChecked && foreground.isChecked
+            (bannerControls + foregroundInterval).forEach { control ->
+                control.isEnabled = bannersEnabled
+                if (control !is Switch) control.alpha = if (bannersEnabled) 1f else 0.45f
             }
         }
 
@@ -2174,7 +2229,11 @@ class SettingsActivity : ComponentActivity() {
             toggle.isChecked = AppPreferences.isCommunityNotificationTypeEnabled(this, type)
             toggle.setOnCheckedChangeListener { _, checked ->
                 AppPreferences.setCommunityNotificationTypeEnabled(this, type, checked)
-                CommunityNotificationMonitor.resetBaseline(this, type)
+                if (!AppPreferences.isCommunityBannerTypeEnabled(this, type)) {
+                    CommunityNotificationMonitor.resetBaseline(this, type)
+                } else if (!checked) {
+                    androidx.core.app.NotificationManagerCompat.from(this).cancel(type.notificationId)
+                }
                 CommunityRefreshJob.reconfigure(this)
             }
             row.setOnClickListener { toggle.toggle() }
@@ -2183,6 +2242,34 @@ class SettingsActivity : ComponentActivity() {
         bindType(CommunityMessageType.LIKE, R.id.communityLikeRow, R.id.communityLikeSwitch)
         bindType(CommunityMessageType.FOLLOW, R.id.communityFollowRow, R.id.communityFollowSwitch)
         bindType(CommunityMessageType.NOTICE, R.id.communityNoticeRow, R.id.communityNoticeSwitch)
+        fun bindBanner(type: CommunityMessageType, rowId: Int, switchId: Int) {
+            val toggle = findViewById<Switch>(switchId)
+            val row = findViewById<View>(rowId)
+            bannerControls.addAll(listOf(row, toggle))
+            toggle.isChecked = AppPreferences.isCommunityBannerTypeEnabled(this, type)
+            toggle.setOnCheckedChangeListener { _, checked ->
+                AppPreferences.setCommunityBannerTypeEnabled(this, type, checked)
+                if (!AppPreferences.isCommunityNotificationTypeEnabled(this, type)) {
+                    CommunityNotificationMonitor.resetBaseline(this, type)
+                }
+            }
+            row.setOnClickListener { toggle.toggle() }
+        }
+        bindBanner(CommunityMessageType.REPLY, R.id.communityBannerReplyRow, R.id.communityBannerReplySwitch)
+        bindBanner(CommunityMessageType.LIKE, R.id.communityBannerLikeRow, R.id.communityBannerLikeSwitch)
+        bindBanner(CommunityMessageType.FOLLOW, R.id.communityBannerFollowRow, R.id.communityBannerFollowSwitch)
+        bindBanner(CommunityMessageType.NOTICE, R.id.communityBannerNoticeRow, R.id.communityBannerNoticeSwitch)
+        foreground.setOnCheckedChangeListener { _, checked ->
+            AppPreferences.setCommunityForegroundEnabled(this, checked)
+            updateControls()
+        }
+        foregroundRow.setOnClickListener { foreground.toggle() }
+        val foregroundValue = findViewById<TextView>(R.id.communityForegroundIntervalValue)
+        fun updateForegroundValue() {
+            foregroundValue.text = communityIntervalLabel(AppPreferences.getCommunityForegroundMinutes(this))
+        }
+        updateForegroundValue()
+        foregroundInterval.setOnClickListener { showCommunityIntervalDialog(foreground = true) { updateForegroundValue() } }
         background.setOnCheckedChangeListener { _, checked ->
             AppPreferences.setCommunityBackgroundEnabled(this, checked)
             updateControls()
@@ -2193,11 +2280,7 @@ class SettingsActivity : ComponentActivity() {
         val intervalValue = findViewById<TextView>(R.id.communityBackgroundIntervalValue)
         fun updateIntervalValue() {
             val minutes = AppPreferences.getCommunityRefreshMinutes(this)
-            intervalValue.text = if (minutes == AppPreferences.COMMUNITY_REFRESH_MAX_MINUTES) {
-                getString(R.string.community_background_one_day)
-            } else {
-                getString(R.string.community_background_minutes, minutes)
-            }
+            intervalValue.text = communityIntervalLabel(minutes)
         }
         updateIntervalValue()
         intervalRow.setOnClickListener {
@@ -2212,12 +2295,18 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun showCommunityIntervalDialog(onSaved: () -> Unit) {
+    private fun communityIntervalLabel(minutes: Int): String =
+        if (minutes == AppPreferences.COMMUNITY_REFRESH_MAX_MINUTES) getString(R.string.community_background_one_day)
+        else getString(R.string.community_background_minutes, minutes)
+
+    private fun showCommunityIntervalDialog(foreground: Boolean = false, onSaved: () -> Unit) {
+        val previous = if (foreground) AppPreferences.getCommunityForegroundMinutes(this)
+            else AppPreferences.getCommunityRefreshMinutes(this)
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             filters = arrayOf(android.text.InputFilter.LengthFilter(4))
             hint = getString(R.string.community_background_interval_hint)
-            setText(AppPreferences.getCommunityRefreshMinutes(this@SettingsActivity).toString())
+            setText(previous.toString())
             selectAll()
         }
         val container = FrameLayout(this).apply {
@@ -2225,7 +2314,7 @@ class SettingsActivity : ComponentActivity() {
             addView(input, FrameLayout.LayoutParams(-1, -2))
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.community_background_interval)
+            .setTitle(if (foreground) R.string.community_foreground_interval else R.string.community_background_interval)
             .setView(container)
             .setNegativeButton(R.string.permission_cancel, null)
             .setPositiveButton(R.string.permission_confirm, null)
@@ -2240,14 +2329,16 @@ class SettingsActivity : ComponentActivity() {
                 return@setOnClickListener
             }
             fun save() {
-                AppPreferences.setCommunityRefreshMinutes(this, minutes)
+                if (foreground) AppPreferences.setCommunityForegroundMinutes(this, minutes)
+                else AppPreferences.setCommunityRefreshMinutes(this, minutes)
                 onSaved()
             }
             dialog.dismiss()
             if (minutes <= 5) {
                 AlertDialog.Builder(this)
                     .setTitle(R.string.community_background_battery_title)
-                    .setMessage(getString(R.string.community_background_battery_message, minutes))
+                    .setMessage(getString(if (foreground) R.string.community_foreground_battery_message
+                        else R.string.community_background_battery_message, minutes))
                     .setNegativeButton(R.string.permission_cancel, null)
                     .setPositiveButton(R.string.permission_confirm) { _, _ -> save() }
                     .show()
@@ -2333,6 +2424,7 @@ class SettingsActivity : ComponentActivity() {
             .putExtra(MainActivity.EXTRA_OPEN_URL, WebConstants.siteUrl(path))
             .putExtra(MainActivity.EXTRA_ALLOW_OFFICIAL_SETTINGS, allowOfficialSettings)
             .putExtra(MainActivity.EXTRA_RETURN_TO_NATIVE_SETTINGS, true)
+            .putExtra(MainActivity.EXTRA_SETTINGS_CATEGORY_SCROLL_Y, currentCategoryScrollY())
         val options = ActivityOptions.makeCustomAnimation(
             this,
             R.anim.settings_enter,
@@ -2465,7 +2557,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun showOpenSourceNotices() {
         val notices = listOf(
-            "ElmoSpace · Apache License 2.0" to "$ELMOSPACE_GITHUB_REPO_URL/blob/main/LICENSE",
+            "ElmoSpace · Apache License 2.0" to "${AppUpdateManager.GITHUB_REPO_URL}/blob/main/LICENSE",
             "Bootstrap Icons · MIT License" to "https://github.com/twbs/icons/blob/main/LICENSE",
             "AndroidX（Core、Activity、WebKit 及传递依赖）· Apache License 2.0" to
                 "https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt",
@@ -2529,6 +2621,33 @@ class SettingsActivity : ComponentActivity() {
         }.isSuccess
     }
 
+    private fun copyAppShareText(button: TextView) {
+        if (!button.isEnabled) return
+        button.isEnabled = false
+        button.setText(R.string.share_app_fetching)
+        val app = applicationContext
+        Thread {
+            val apk = runCatching { AppUpdateManager.findLatestShareApk(app) }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                button.isEnabled = true
+                button.setText(R.string.share_app)
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                    currentSettingsPage != SettingsPage.ABOUT || settingsPageTransitionRunning
+                ) return@runOnUiThread
+
+                val download = if (apk != null) {
+                    getString(R.string.share_app_apk_link, apk.versionName, apk.downloadUrl)
+                } else {
+                    getString(R.string.share_app_release_link, "${AppUpdateManager.GITHUB_RELEASES_URL}/latest")
+                }
+                val text = getString(R.string.share_app_text, AppUpdateManager.GITHUB_REPO_URL, download)
+                val message = if (copyText(text)) R.string.share_app_copied else R.string.settings_copy_failed
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
     private fun copyWechatAccountAndOpen(@StringRes name: Int) {
         val copied = copyText(getString(name))
         val opened = launchWechat()
@@ -2590,6 +2709,7 @@ class SettingsActivity : ComponentActivity() {
     private companion object {
         val historyProtectionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val KEY_SETTINGS_PAGE = "settings_page"
+        private const val KEY_CATEGORY_SCROLL_Y = "settings_category_scroll_y"
         private const val KEY_THEME_COVER = "settings_theme_cover"
         private const val SETTINGS_PAGE_TRANSLATION_RATIO = 0.04f
         private const val SETTINGS_PAGE_FADED_ALPHA = 0.72f
@@ -2599,8 +2719,6 @@ class SettingsActivity : ComponentActivity() {
         private const val LIKE_EFFECT_BASE_SCALE = 2.5f
         private const val LIKE_EFFECT_DETAIL_SIZE_RATIO = 0.0533333333f
         private const val LIKE_EFFECT_PREVIEW_SIZE_CALIBRATION = 0.75f
-        private const val ELMOSPACE_GITHUB_REPO_URL = "https://github.com/FaKeOcEaNcAt/ELMOSpace"
-        private const val ELMOSPACE_GITHUB_RELEASES_URL = "https://github.com/FaKeOcEaNcAt/ELMOSpace/releases"
         private const val AUTHOR_BILIBILI_URL = "https://space.bilibili.com/323603999"
         private const val OFFICIAL_STORE_URL = "https://girlsfrontline.tmall.com/"
         private const val OFFICIAL_STORE_TAOBAO_DEEP_LINK =

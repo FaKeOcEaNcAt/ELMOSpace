@@ -302,6 +302,44 @@
                 <TextView
                     style="@style/SettingsSectionTitle"
                     android:layout_marginTop="20dp"
+                    android:text="@string/community_foreground_section" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/communityForegroundRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_foreground_section" />
+                        <Switch android:id="@+id/communityForegroundSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityForegroundIntervalRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_foreground_interval" />
+                        <TextView android:id="@+id/communityForegroundIntervalValue"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:textColor="@color/nav_selected" android:textSize="15sp" android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="20dp"
+                    android:text="@string/community_banner_section" />
+                <LinearLayout style="@style/SettingsCard">
+                    <LinearLayout android:id="@+id/communityBannerReplyRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_reply" />
+                        <Switch android:id="@+id/communityBannerReplySwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityBannerLikeRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_like" />
+                        <Switch android:id="@+id/communityBannerLikeSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityBannerFollowRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_follow" />
+                        <Switch android:id="@+id/communityBannerFollowSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityBannerNoticeRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_notice" />
+                        <Switch android:id="@+id/communityBannerNoticeSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/SettingsSectionTitle" android:layout_marginTop="20dp"
                     android:text="@string/community_background_section" />
                 <LinearLayout style="@style/SettingsCard">
                     <LinearLayout android:id="@+id/communityBackgroundRow" style="@style/SettingsRow">
@@ -541,39 +579,33 @@
                 <LinearLayout style="@style/SettingsCard">
                     <LinearLayout
                         android:id="@+id/deviceSecurityCheckRow"
-                        style="@style/ComfortSettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/device_security_check" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/device_security_check_summary" />
-                        </LinearLayout>
+                        style="@style/ComfortSettingsRow"
+                        android:minHeight="88dp">
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/device_security_check" />
                         <Switch
                             android:id="@+id/deviceSecurityCheckSwitch"
                             style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <LinearLayout style="@style/ComfortSettingsRow">
+                    <LinearLayout
+                        android:id="@+id/deviceUnlockRow"
+                        style="@style/ComfortSettingsRow"
+                        android:minHeight="88dp">
                         <TextView style="@style/SettingsRowTitle"
-                            android:layout_width="0dp" android:layout_weight="1"
-                            android:text="生物传感器验证登录" />
+                            android:text="@string/device_unlock_title" />
                         <Switch android:id="@+id/deviceUnlockSwitch" style="@style/SettingsSwitch"
                             android:saveEnabled="false"
-                            android:contentDescription="生物传感器验证登录" />
+                            android:contentDescription="@string/device_unlock_title" />
                     </LinearLayout>
-                    <LinearLayout style="@style/ComfortSettingsRow">
+                    <LinearLayout
+                        android:id="@+id/historyProtectionRow"
+                        style="@style/ComfortSettingsRow"
+                        android:minHeight="88dp">
                         <TextView style="@style/SettingsRowTitle"
-                            android:layout_width="0dp" android:layout_weight="1"
-                            android:text="增强安全防护" />
+                            android:text="@string/history_protection_title" />
                         <Switch android:id="@+id/historyProtectionSwitch" style="@style/SettingsSwitch"
                             android:saveEnabled="false"
-                            android:contentDescription="增强安全防护" />
+                            android:contentDescription="@string/history_protection_title" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
@@ -593,19 +625,8 @@
                     <LinearLayout
                         android:id="@+id/autoSignRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/auto_sign_in" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/auto_sign_in_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/auto_sign_in" />
                         <Switch
                             android:id="@+id/autoSignSwitch"
                             style="@style/SettingsSwitch" />
@@ -614,19 +635,8 @@
                     <LinearLayout
                         android:id="@+id/signRefreshRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/sign_refresh_home" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/sign_refresh_home_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/sign_refresh_home" />
                         <Switch
                             android:id="@+id/signRefreshSwitch"
                             style="@style/SettingsSwitch" />
@@ -635,19 +645,8 @@
                     <LinearLayout
                         android:id="@+id/scheduledSignRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/scheduled_sign_in" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/scheduled_sign_in_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/scheduled_sign_in" />
                         <Switch
                             android:id="@+id/scheduledSignSwitch"
                             style="@style/SettingsSwitch" />
@@ -673,19 +672,8 @@
                     <LinearLayout
                         android:id="@+id/autoExchangeRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/auto_exchange" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/auto_exchange_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/auto_exchange" />
                         <Switch
                             android:id="@+id/autoExchangeSwitch"
                             style="@style/SettingsSwitch" />
@@ -696,19 +684,8 @@
                     <LinearLayout
                         android:id="@+id/autoExchangeResourceRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/auto_exchange_resources" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/auto_exchange_resources_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/auto_exchange_resources" />
                         <TextView style="@style/SettingsArrow" />
                     </LinearLayout>
                     <View
@@ -717,19 +694,8 @@
                     <LinearLayout
                         android:id="@+id/autoExchangeReserveRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/auto_exchange_reserve_score" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/auto_exchange_reserve_score_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/auto_exchange_reserve_score" />
                         <TextView
                             android:id="@+id/autoExchangeReserveValue"
                             android:layout_width="wrap_content"
@@ -742,28 +708,10 @@
                     <LinearLayout
                         android:id="@+id/testScheduledSignRow"
                         style="@style/SettingsRow">
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-                            <TextView
-                                style="@style/SettingsRowTitle"
-                                android:layout_width="match_parent"
-                                android:text="@string/test_scheduled_sign_in" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/test_scheduled_sign_in_summary" />
-                        </LinearLayout>
+                        <TextView style="@style/SettingsRowTitle"
+                            android:text="@string/test_scheduled_sign_in" />
                         <TextView style="@style/SettingsArrow" />
                     </LinearLayout>
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:text="@string/scheduled_service_notice"
-                        android:textColor="@color/nav_unselected"
-                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -1780,6 +1728,13 @@
                         android:layout_height="42dp"
                         android:layout_marginTop="12dp"
                         android:text="@string/about_github_releases" />
+                    <TextView
+                        android:id="@+id/aboutShareAppRow"
+                        style="@style/PermissionAction"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/share_app" />
                     <TextView
                         android:id="@+id/aboutGithubIssuesRow"
                         style="@style/PermissionAction"

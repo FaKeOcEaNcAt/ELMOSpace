@@ -85,11 +85,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var navItems: List<View>
     private lateinit var tabletParallelBrowser: TabletParallelBrowserController
     private lateinit var communityNotifications: CommunityNotificationMonitor
+    private val communityBanner = CommunityNotificationBanner(this) { openRootTab(TAB_MESSAGES, it) }
+    private var pendingMessageType: CommunityMessageType? = null
 
     private var selectedTab = TAB_HOME
     private var pendingRootTab: Int? = null
     private var pageHasMainFrameError = false
     private var imagePreviewVisible = false
+    private var messageReplyOverlayVisible = false
     private var lastFailedUrl = HOME_URL
     private var autoSignInInFlight = false
     private var autoSignInResolvedForLaunch = false
@@ -320,7 +323,7 @@ class MainActivity : ComponentActivity() {
             if (isRootUrl(webView.url)) {
                 injectHideWebNavCss()
                 injectFeedImagePreloader()
-                injectHomeSliderPaginationFix()
+                injectHomeSliderFix()
             }
         }
     }
@@ -386,6 +389,7 @@ class MainActivity : ComponentActivity() {
         pageNavigationMotion.cancel()
         homePullRefresh.cancelPull()
         communityNotifications.stop()
+        communityBanner.clear()
         CommunityRefreshJob.setCommunityVisible(this, false)
         super.onPause()
     }
@@ -399,7 +403,7 @@ class MainActivity : ComponentActivity() {
                 webView.reload()
             }
         }
-        communityNotifications = CommunityNotificationMonitor(this, webView)
+        communityNotifications = CommunityNotificationMonitor(this, webView, communityBanner::enqueue)
         contentFrame = findViewById(R.id.contentFrame)
         val surfacePosition = contentFrame.indexOfChild(homePullRefresh)
         val surfaceParams = homePullRefresh.layoutParams
@@ -653,13 +657,15 @@ class MainActivity : ComponentActivity() {
         navItems[TAB_MINE].setOnClickListener { openRootTab(TAB_MINE) }
     }
 
-    private fun openRootTab(tab: Int) {
+    private fun openRootTab(tab: Int, messageType: CommunityMessageType? = null) {
+        pendingMessageType = messageType
         homeNavigationMotion.cancel()
         pageNavigationMotion.cancel()
         homePullRefresh.cancelPull()
         closeTabletDetailPane()
         selectedTab = tab
         selectNativeTab(tab)
+        if (messageReplyOverlayVisible) setBottomMenuVisibility(bottomMenuVisibility(webView.url))
         communitySurface.sync(webView.url, homeSelected = tab == TAB_HOME, imagePreview = imagePreviewVisible)
         if (tab == TAB_HOME) injectTabletThreadSplitInterceptor()
         else removeTabletThreadSplitInterceptor()
@@ -726,6 +732,7 @@ class MainActivity : ComponentActivity() {
             }
             pageHasMainFrameError = false
             imagePreviewVisible = false
+            messageReplyOverlayVisible = false
             errorOverlay.visibility = View.GONE
             scheduleMainFrameLoadWatchdog(url)
             markOfficialFeatureReached(url)
@@ -757,7 +764,7 @@ class MainActivity : ComponentActivity() {
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
                 injectFeedImagePreloader()
-                injectHomeSliderPaginationFix()
+                injectHomeSliderFix()
                 injectTabletThreadSplitInterceptor()
                 pendingRootTab?.let { clickWebNavItem(it, CLICK_RETRY_COUNT) }
                 showSignRefreshNoticeIfPending()
@@ -794,7 +801,7 @@ class MainActivity : ComponentActivity() {
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
                 injectFeedImagePreloader()
-                injectHomeSliderPaginationFix()
+                injectHomeSliderFix()
                 injectTabletThreadSplitInterceptor()
             } else {
                 removeHideWebNavCss()
@@ -1065,7 +1072,7 @@ class MainActivity : ComponentActivity() {
             (uri.path == "/m/set" || uri.path == "/m/set/")
     }
 
-    private fun openNativeSettings() {
+    private fun openNativeSettings(categoryScrollY: Int = 0) {
         if (openingNativeSettings) return
         openingNativeSettings = true
         val options = ActivityOptions.makeCustomAnimation(
@@ -1073,7 +1080,9 @@ class MainActivity : ComponentActivity() {
             R.anim.settings_enter,
             R.anim.activity_hold
         )
-        startActivity(Intent(this, SettingsActivity::class.java), options.toBundle())
+        val settingsIntent = Intent(this, SettingsActivity::class.java)
+        if (categoryScrollY > 0) settingsIntent.putExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y, categoryScrollY)
+        startActivity(settingsIntent, options.toBundle())
     }
 
     private fun openBrowsingHistory() {
@@ -1098,6 +1107,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun returnToNativeSettings(resetWebViewToHome: Boolean) {
+        val categoryScrollY = intent.getIntExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y, 0)
+        intent.removeExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y)
         returnToNativeSettingsPending = false
         officialFeatureReached = false
         officialFeatureTargetPath = null
@@ -1111,7 +1122,7 @@ class MainActivity : ComponentActivity() {
                 clickWebNavItem(officialFeatureOriginTab, CLICK_RETRY_COUNT)
             }
         }
-        openNativeSettings()
+        openNativeSettings(categoryScrollY)
     }
 
     private fun restoreRootTabBehindSettings(tab: Int) {
@@ -1323,7 +1334,10 @@ class MainActivity : ComponentActivity() {
         }
         lastMasterUrl = url
         if (isRootUrl(url)) activeHomeShortcut = null
-        if (!isRootUrl(url)) tabletParallelBrowser.close(animate = false)
+        if (!isRootUrl(url)) {
+            messageReplyOverlayVisible = false
+            tabletParallelBrowser.close(animate = false)
+        }
         syncPublishExitSelection(url)
         communitySurface.sync(url, homeSelected = selectedTab == TAB_HOME, imagePreview = imagePreviewVisible)
         val visibility = bottomMenuVisibility(url)
@@ -1332,7 +1346,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bottomMenuVisibility(url: String?): Int =
-        if (isRootUrl(url) && !imagePreviewVisible && !tabletParallelBrowser.isFullscreenDetail) View.VISIBLE
+        if (isRootUrl(url) && !imagePreviewVisible && !tabletParallelBrowser.isFullscreenDetail &&
+            !(selectedTab == TAB_MESSAGES && messageReplyOverlayVisible)
+        ) View.VISIBLE
         else View.GONE
 
     private fun applyBottomMenuSettings() {
@@ -1402,7 +1418,7 @@ class MainActivity : ComponentActivity() {
     private fun injectImagePreviewObserver(targetWebView: WebView = webView) {
         if (!isInternalMobileUri(Uri.parse(targetWebView.url ?: return))) return
         targetWebView.evaluateJavascript(
-            WebInjectionScripts.imagePreviewObserver(JS_BRIDGE_NAME),
+            WebInjectionScripts.imagePreviewObserver(JS_BRIDGE_NAME, observeMessageReply = targetWebView === webView),
             null
         )
     }
@@ -2089,6 +2105,26 @@ class MainActivity : ComponentActivity() {
                     #div11 [data-placeholder]::before, #div1 [data-placeholder]::before {
                         color: #999da2 !important;
                     }
+                    .van-popup #div2,
+                    .van-popup #div2 > div,
+                    .van-popup #div2 :is(.w-e-text-container, .w-e-textarea, .w-e-scroll, [contenteditable="true"]) {
+                        background-color: #22262a !important;
+                        border-color: rgba(255,255,255,.16) !important;
+                        color: #f3f1ed !important;
+                        caret-color: #f3f1ed !important;
+                        box-shadow: none !important;
+                    }
+                    .van-popup #div2 {
+                        border-radius: .05rem;
+                    }
+                    .van-popup #div2 [contenteditable="true"] a {
+                        color: #9ed2ff !important;
+                    }
+                    .van-popup #div2 :is(.placeholder, .w-e-text-placeholder),
+                    .van-popup #div2 [data-placeholder]::before {
+                        background-color: transparent !important;
+                        color: #b5b9be !important;
+                    }
                     #div11 + .btns > .theme_item,
                     #div1 + .btns > .theme_item,
                     #div11 + .btns > .theme_item > .sear_themesbox,
@@ -2342,10 +2378,15 @@ class MainActivity : ComponentActivity() {
                         color: #ffffff !important;
                     }
                     .box .img_box .image_icon,
-                    .image_icon:not(.btns .action .image_icon, .div-editor-actions .image_icon) {
+                    .image_icon:not(.btns .action .image_icon, .div-editor-actions .image_icon,
+                        :is(.comment-compose-popup, .van-popup .reply_con) .btns .image_icon:has(> input.file-btn[type="file"])) {
                         background-color: #22262a !important;
                         background-image: none !important;
                         border-color: rgba(255,255,255,.18) !important;
+                    }
+                    :is(.comment-compose-popup, .van-popup .reply_con) .btns .image_icon > input.file-btn[type="file"] {
+                        background-color: transparent !important;
+                        opacity: 0 !important;
                     }
                     .box .img_box .image_icon span,
                     .image_icon span {
@@ -2721,6 +2762,112 @@ class MainActivity : ComponentActivity() {
                         color: #ffab90 !important;
                     }
                 `;
+                if (/^\/m(?:\/threadInfo)?\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .van-popup.all-replies-popup > .all-replies-header {
+                            background-color: #1a1d20 !important;
+                            border-color: rgba(255,255,255,.13) !important;
+                            color: #f3f1ed !important;
+                        }
+                        .van-popup.all-replies-popup > .van-popup__close-icon {
+                            filter: brightness(0) invert(.94) !important;
+                        }
+                        .van-popup.comment-compose-popup > .reply_con {
+                            background-color: #1a1d20 !important;
+                        }
+                        .van-popup.comment-compose-popup > .reply_con .btns > .van-button {
+                            background: #22262a !important;
+                            border-color: $accentHex !important;
+                            color: #f3f1ed !important;
+                        }
+                        .van-popup > .emoji_types {
+                            background-color: #292d31 !important;
+                        }
+                        .van-popup > .emoji_types > div > .ac {
+                            background-color: $accentHex !important;
+                        }
+                        .van-popup:has(> .emoji_types) > .van-action-sheet__cancel {
+                            color: #f3f1ed !important;
+                        }
+                        .van-popup:has(> .emoji_types) > .van-action-sheet__cancel::before {
+                            background-color: rgba(255,255,255,.12) !important;
+                        }
+                    `;
+                }
+                if (/^\/m\/themeInfo\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .content .index_con > .comment_head {
+                            background-color: #1a1d20 !important;
+                            border-color: rgba(255,255,255,.13) !important;
+                        }
+                        .content .index_con > .comment_head > div > :is(span, b) {
+                            color: #c6c3be !important;
+                        }
+                        .content .index_con > .comment_head > div > span.ac {
+                            color: $accentHex !important;
+                        }
+                        .content .index_con > .comment_head > div > span.ac::after {
+                            background-color: $accentHex !important;
+                        }
+                    `;
+                }
+                if (/^\/m\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .content .list_1:has(> .tab-list) {
+                            background-color: #1a1d20 !important;
+                        }
+                        .content .list_1 > .tab-list > .tab-item {
+                            color: #c6c3be !important;
+                        }
+                        .content .list_1 > .tab-list > .tab-item.active {
+                            color: $accentHex !important;
+                            border-bottom-color: $accentHex !important;
+                        }
+                        .content .list_1 > .van-list,
+                        .content .list_1 > .van-list > :is(.van-list__finished-text, .van-list__loading) {
+                            background-color: transparent !important;
+                        }
+                        .content .list_1 .card_item_1 .card_t {
+                            border-color: rgba(255,255,255,.13) !important;
+                        }
+                        .content .list_1 .card_t .cover-placeholder,
+                        .content .list_1 .card_t .time-badge {
+                            background-color: #292d31 !important;
+                        }
+                        .content .list_1 .card_t .badge-time {
+                            color: #c6cbd0 !important;
+                        }
+                        .content .list_1 .card_t .badge-status {
+                            color: #20150d !important;
+                        }
+                        .content .list_1 .card_t :is(.badge-ended, .badge-not-started) {
+                            background-color: #464c52 !important;
+                            color: #f3f1ed !important;
+                        }
+                    `;
+                }
+                if (/^\/m\/(userData|otherData)\/?$/.test(location.pathname)) {
+                    style.textContent += `
+                        .data_page .the_items > .the_item > p {
+                            bottom: 0 !important;
+                            min-height: .2rem;
+                            margin: 0;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            background-color: #292d31 !important;
+                            color: #f3f1ed !important;
+                        }
+                        .van-popup > .sm_box {
+                            background-color: #25292d !important;
+                            background-blend-mode: multiply !important;
+                        }
+                        .van-popup > .sm_box > :is(div, p),
+                        .van-popup > .sm_box > div > .van-icon {
+                            color: #f3f1ed !important;
+                        }
+                    `;
+                }
                 if (/^\/m\/exchange\/?$/.test(location.pathname)) {
                     style.textContent += `
                         .content .items > .item {
@@ -3176,6 +3323,16 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun setMessageReplyOverlayVisible(visible: Boolean) {
+            if (!allowTabletRouting) return
+            runOnUiThread {
+                if (!isRootUrl(webView.url) || messageReplyOverlayVisible == visible) return@runOnUiThread
+                messageReplyOverlayVisible = visible
+                if (selectedTab == TAB_MESSAGES) setBottomMenuVisibility(bottomMenuVisibility(webView.url))
+            }
+        }
+
+        @JavascriptInterface
         fun onSignAuthTokenDetected(token: String) {
             if (token.isNotBlank() && token.length <= MAX_SIGN_AUTH_TOKEN_LENGTH) {
                 if (AppPreferences.setSignAuthToken(applicationContext, token)) {
@@ -3334,10 +3491,10 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun injectHomeSliderPaginationFix() {
+    private fun injectHomeSliderFix() {
         if (!isRootUrl(webView.url)) return
         webView.evaluateJavascript(
-            WebInjectionScripts.homeSliderPaginationFix(),
+            WebInjectionScripts.homeSliderFix(),
             null
         )
     }
@@ -3366,6 +3523,7 @@ class MainActivity : ComponentActivity() {
             if (pendingRootTab != tab) return@evaluateJavascript
             if (result == "true") {
                 pendingRootTab = null
+                if (tab == TAB_MESSAGES) pendingMessageType?.let { clickMessageCategory(it, CLICK_RETRY_COUNT) }
             } else if (attemptsRemaining > 1 && pendingRootTab == tab) {
                 webView.postDelayed(
                     { clickWebNavItem(tab, attemptsRemaining - 1) },
@@ -3374,6 +3532,15 @@ class MainActivity : ComponentActivity() {
             } else {
                 pendingRootTab = null
             }
+        }
+    }
+
+    private fun clickMessageCategory(type: CommunityMessageType, attemptsRemaining: Int) {
+        if (!isRootUrl(webView.url) || selectedTab != TAB_MESSAGES || pendingMessageType != type) return
+        webView.evaluateJavascript(WebInjectionScripts.clickMessageCategory(type.apiId)) { result ->
+            if (selectedTab != TAB_MESSAGES || pendingMessageType != type) return@evaluateJavascript
+            if (result == "true" || attemptsRemaining <= 1) pendingMessageType = null
+            else webView.postDelayed({ clickMessageCategory(type, attemptsRemaining - 1) }, CLICK_RETRY_DELAY_MS)
         }
     }
 
@@ -3721,6 +3888,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_URL = "open_url"
         const val EXTRA_ALLOW_OFFICIAL_SETTINGS = "allow_official_settings"
         const val EXTRA_RETURN_TO_NATIVE_SETTINGS = "return_to_native_settings"
+        internal const val EXTRA_SETTINGS_CATEGORY_SCROLL_Y = "settings_category_scroll_y"
 
         private const val AUTO_SIGN_RELOAD_DELAY_MS = 500L
 

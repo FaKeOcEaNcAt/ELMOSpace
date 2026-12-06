@@ -19,6 +19,9 @@ object AppPreferences {
     private const val KEY_COMMUNITY_NOTIFICATIONS = "community_notifications"
     private const val KEY_COMMUNITY_BACKGROUND = "community_background"
     private const val KEY_COMMUNITY_INTERVAL = "community_background_minutes"
+    private const val KEY_COMMUNITY_FOREGROUND = "community_foreground"
+    private const val KEY_COMMUNITY_FOREGROUND_INTERVAL = "community_foreground_minutes"
+    private const val KEY_COMMUNITY_BANNER_TYPES = "community_banner_types"
     const val COMMUNITY_REFRESH_MIN_MINUTES = 1
     const val COMMUNITY_REFRESH_MAX_MINUTES = 1440
     private const val KEY_COMMUNITY_NOTIFICATION_TYPES = "community_notification_types"
@@ -345,6 +348,32 @@ object AppPreferences {
     fun setCommunityRefreshMinutes(context: Context, minutes: Int) {
         require(minutes in COMMUNITY_REFRESH_MIN_MINUTES..COMMUNITY_REFRESH_MAX_MINUTES)
         preferences(context).edit().putInt(KEY_COMMUNITY_INTERVAL, minutes).apply()
+    }
+
+    fun isCommunityForegroundEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_COMMUNITY_FOREGROUND, true)
+
+    fun setCommunityForegroundEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_COMMUNITY_FOREGROUND, enabled).apply()
+    }
+
+    fun getCommunityForegroundMinutes(context: Context) =
+        preferences(context).getInt(KEY_COMMUNITY_FOREGROUND_INTERVAL, COMMUNITY_REFRESH_MIN_MINUTES)
+            .coerceIn(COMMUNITY_REFRESH_MIN_MINUTES, COMMUNITY_REFRESH_MAX_MINUTES)
+
+    fun setCommunityForegroundMinutes(context: Context, minutes: Int) {
+        require(minutes in COMMUNITY_REFRESH_MIN_MINUTES..COMMUNITY_REFRESH_MAX_MINUTES)
+        preferences(context).edit().putInt(KEY_COMMUNITY_FOREGROUND_INTERVAL, minutes).apply()
+    }
+
+    fun isCommunityBannerTypeEnabled(context: Context, type: CommunityMessageType) =
+        preferences(context).getInt(KEY_COMMUNITY_BANNER_TYPES, 0) and type.flag != 0
+
+    fun setCommunityBannerTypeEnabled(context: Context, type: CommunityMessageType, enabled: Boolean) {
+        val prefs = preferences(context)
+        val previous = prefs.getInt(KEY_COMMUNITY_BANNER_TYPES, 0)
+        val updated = if (enabled) previous or type.flag else previous and type.flag.inv()
+        prefs.edit().putInt(KEY_COMMUNITY_BANNER_TYPES, updated).apply()
     }
 
     fun setCommunityNotificationsEnabled(context: Context, enabled: Boolean) {

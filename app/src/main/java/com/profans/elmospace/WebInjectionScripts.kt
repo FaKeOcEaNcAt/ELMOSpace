@@ -132,7 +132,7 @@ object WebInjectionScripts {
             })();
             """.trimIndent()
     }
-    fun imagePreviewObserver(bridgeName: String): String {
+    fun imagePreviewObserver(bridgeName: String, observeMessageReply: Boolean): String {
         val bridgeNameLiteral = JSONObject.quote(bridgeName)
         return """
         (function() {
@@ -142,12 +142,24 @@ object WebInjectionScripts {
                 window.__androidPreviewObserver.disconnect();
             }
             window.__androidPreviewState = null;
+            let replyVisible = null;
             const notify = function() {
                 const modal = document.querySelector('.vel-modal');
                 const visible = !!modal && getComputedStyle(modal).display !== 'none';
                 if (window.__androidPreviewState !== visible) {
                     window.__androidPreviewState = visible;
                     bridge.setImagePreviewVisible(visible);
+                }
+                if ($observeMessageReply) {
+                    const root = location.pathname === '/m' || location.pathname === '/m/';
+                    const replyPopups = '.van-popup:is(.all-replies-popup, .comment-compose-popup, :has(> .emoji_types))';
+                    const anyVisible = root && Array.from(document.querySelectorAll(replyPopups)).some(
+                        (popup) => popup.getClientRects().length > 0 && getComputedStyle(popup).visibility === 'visible'
+                    );
+                    if (replyVisible !== anyVisible) {
+                        replyVisible = anyVisible;
+                        bridge.setMessageReplyOverlayVisible(replyVisible);
+                    }
                 }
             };
             window.__androidPreviewObserver = new MutationObserver(notify);
@@ -426,79 +438,136 @@ object WebInjectionScripts {
         })();
         """.trimIndent()
 
-    fun homeSliderPaginationFix(): String =
+    fun homeSliderFix(): String =
         """
         (function() {
-            if (location.pathname !== '/m' && location.pathname !== '/m/') return false;
+            const isHome = () => location.pathname === '/m' || location.pathname === '/m/';
+            if (!isHome()) return false;
+            if (window.__elmoRefreshHomeSlider) return window.__elmoRefreshHomeSlider();
 
-            const install = function(container) {
-                if (!container || container.__androidSliderPaginationFixed) return !!container;
-                const pagination = container.querySelector('.swiper-pagination');
-                if (!pagination) return false;
+            const install = (container) => {
+                const listeners = new AbortController();
+                const touchOptions = { capture: true, passive: true, signal: listeners.signal };
+                let frame = 0;
+                let gesture = null;
+                let wrapSlide = null;
+                let suppressTapUntil = 0;
 
-                const slides = function() {
-                    return Array.from(container.querySelectorAll('.swiper-wrapper > .swiper-slide'))
-                        .filter(function(slide) { return !slide.classList.contains('swiper-slide-duplicate'); });
+                const track = () => container.querySelector(':scope > .swiper-wrapper');
+                const slides = (wrapper) => wrapper
+                    ? Array.from(wrapper.children).filter((slide) => slide.classList.contains('swiper-slide')) : [];
+                const isDuplicate = (slide) => slide.classList.contains('swiper-slide-duplicate');
+                const translateX = (wrapper) => {
+                    const transform = wrapper.style.transform || wrapper.style.webkitTransform;
+                    return transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m41 : 0;
                 };
-                const bullets = function() {
-                    return Array.from(pagination.querySelectorAll('.swiper-pagination-bullet'));
-                };
-                const activeIndex = function(items) {
-                    const active = container.querySelector('.swiper-slide-active');
-                    if (active) {
-                        const index = items.indexOf(active);
-                        if (index >= 0) return index;
+                const nearestSlide = (items, distance) => items.reduce((closest, slide) =>
+                    !closest || distance(slide) < distance(closest) ? slide : closest, null);
+
+                const sync = () => {
+                    frame = 0;
+                    if (!isHome() || !container.isConnected || !container.clientWidth || gesture) return;
+                    const wrapper = track();
+                    const items = slides(wrapper);
+                    const originals = items.filter((slide) => !isDuplicate(slide));
+                    const dots = container.querySelectorAll('.swiper-pagination .swiper-pagination-bullet');
+                    if (!items.length) return;
+
+                    // Read the transform target: Swiper can leave its index or active class stale.
+                    const targetSlide = () => {
+                        const target = items[0].offsetLeft - translateX(wrapper);
+                        return nearestSlide(items, (slide) => Math.abs(slide.offsetLeft - target));
+                    };
+                    if (wrapSlide) {
+                        const last = wrapSlide;
+                        wrapSlide = null;
+                        const swiper = container.swiper;
+                        if (originals.length > 1 && last === originals[originals.length - 1] &&
+                            targetSlide() === last && swiper && swiper.params && !swiper.params.loop &&
+                            typeof swiper.slideTo === 'function') {
+                            const position = translateX(wrapper);
+                            if (position !== swiper.translate && typeof swiper.setWrapperTranslate === 'function') {
+                                swiper.setWrapperTranslate(position);
+                            }
+                            swiper.slideTo(0, swiper.params.speed, true, true);
+                        }
                     }
-                    const swiper = container.swiper || container.__swiper__ || window.swiper;
-                    if (swiper && typeof swiper.activeIndex === 'number') {
-                        return Math.max(0, Math.min(items.length - 1, swiper.activeIndex));
-                    }
-                    return Math.max(0, bullets().findIndex(function(bullet) {
-                        return bullet.classList.contains('swiper-pagination-bullet-active');
-                    }));
+
+                    if (dots.length !== originals.length) return;
+                    const active = targetSlide();
+                    const index = isDuplicate(active)
+                        ? Number(active.getAttribute('data-swiper-slide-index')) : originals.indexOf(active);
+                    if (index < 0 || index >= dots.length || !Number.isInteger(index)) return;
+                    dots.forEach((dot, i) => dot.classList.toggle('swiper-pagination-bullet-active', i === index));
                 };
-                const sync = function() {
-                    const items = slides();
-                    const dots = bullets();
-                    if (!items.length || !dots.length) return;
-                    const index = activeIndex(items);
-                    dots.forEach(function(dot, dotIndex) {
-                        dot.classList.toggle('swiper-pagination-bullet-active', dotIndex === index);
+                const schedule = () => { if (!frame) frame = requestAnimationFrame(sync); };
+
+                container.addEventListener('touchstart', (event) => {
+                    suppressTapUntil = 0;
+                    gesture = null;
+                    if (event.touches.length !== 1 || !event.target.closest('.swiper-wrapper > .swiper-slide')) return;
+                    const touch = event.touches[0];
+                    const bounds = container.getBoundingClientRect();
+                    const center = bounds.left + bounds.width / 2;
+                    const visibleSlide = nearestSlide(slides(track()), (slide) => {
+                        const box = slide.getBoundingClientRect();
+                        return Math.abs(box.left + box.width / 2 - center);
                     });
+                    gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, slide: visibleSlide };
+                }, touchOptions);
+                container.addEventListener('touchend', (event) => {
+                    const start = gesture;
+                    gesture = null;
+                    if (start && !event.touches.length) {
+                        const touch = Array.from(event.changedTouches).find((item) => item.identifier === start.id);
+                        const original = slides(track()).filter((slide) => !isDuplicate(slide));
+                        const swiper = container.swiper;
+                        if (touch && original.length > 1 && start.slide === original[original.length - 1] &&
+                            swiper && swiper.params && !swiper.params.loop) {
+                            const dx = start.x - touch.clientX;
+                            const dy = Math.abs(start.y - touch.clientY);
+                            const threshold = Math.max(28, Math.min(64, container.clientWidth * 0.12));
+                            if (dx >= threshold && dx > dy * 1.25) {
+                                wrapSlide = start.slide;
+                                suppressTapUntil = performance.now() + 350;
+                            }
+                        }
+                    }
+                    schedule();
+                }, touchOptions);
+                container.addEventListener('touchcancel', () => { gesture = null; schedule(); }, touchOptions);
+                container.addEventListener('click', (event) => {
+                    if (event.detail && performance.now() < suppressTapUntil && event.target.closest('.swiper-slide')) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                    }
+                    schedule();
+                }, { capture: true, signal: listeners.signal });
+                container.addEventListener('transitionend', schedule, { signal: listeners.signal });
+
+                const observer = new MutationObserver(schedule);
+                observer.observe(container, { childList: true, subtree: true, attributes: true,
+                    attributeFilter: ['class', 'style'] });
+                schedule();
+                return () => {
+                    listeners.abort();
+                    observer.disconnect();
+                    if (frame) cancelAnimationFrame(frame);
                 };
-                const schedule = function(delay) {
-                    window.setTimeout(sync, delay || 0);
-                    window.setTimeout(sync, 80);
-                    window.setTimeout(sync, 260);
-                };
-
-                ['touchend', 'mouseup', 'transitionend', 'webkitTransitionEnd'].forEach(function(name) {
-                    container.addEventListener(name, function() { schedule(0); }, true);
-                });
-                pagination.addEventListener('click', function() { schedule(0); }, true);
-
-                const observer = new MutationObserver(function() { schedule(0); });
-                observer.observe(container, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ['class', 'style']
-                });
-
-                container.__androidSliderPaginationFixed = true;
-                container.__androidSliderPaginationObserver = observer;
-                schedule(0);
-                return true;
             };
 
-            const tryInstall = function(attempt) {
-                const container = document.querySelector('.swiper-container1');
-                if (install(container)) return true;
-                if (attempt < 12) window.setTimeout(function() { tryInstall(attempt + 1); }, 250);
-                return false;
+            let mounted = null;
+            let dispose = null;
+            const refresh = () => {
+                if (isHome() && mounted && mounted.isConnected) return true;
+                if (dispose) dispose();
+                mounted = isHome() ? document.querySelector('.swiper-container1') : null;
+                dispose = mounted ? install(mounted) : null;
+                return !!mounted;
             };
-
-            return tryInstall(0);
+            window.__elmoRefreshHomeSlider = refresh;
+            new MutationObserver(refresh).observe(document.documentElement, { childList: true, subtree: true });
+            return refresh();
         })();
         """.trimIndent()
 
@@ -583,6 +652,24 @@ object WebInjectionScripts {
             if (!item) return false;
             item.click();
             return true;
+        })();
+        """.trimIndent()
+
+    fun clickMessageCategory(typeId: Int): String =
+        """
+        (function() {
+            if (location.pathname !== '/m' && location.pathname !== '/m/') return false;
+            const labels = ['\u56de\u590d', '\u83b7\u8d5e', '\u5173\u6ce8', '\u901a\u77e5'];
+            for (const nav of document.querySelectorAll('.content > .nav')) {
+                if (!nav.getClientRects().length) continue;
+                const items = Array.from(nav.querySelectorAll(':scope > .nav_item'));
+                if (items.length !== labels.length || !items.every((item, i) => item.textContent.trim() === labels[i])) continue;
+                const target = items[$typeId - 1];
+                if (!target) return false;
+                if (!target.classList.contains('nav_item_c')) target.click();
+                return true;
+            }
+            return false;
         })();
         """.trimIndent()
 }

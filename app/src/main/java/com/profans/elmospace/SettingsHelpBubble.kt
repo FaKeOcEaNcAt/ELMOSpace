@@ -33,7 +33,7 @@ internal class SettingsHelpBubble(private val activity: Activity) {
         val position = parent.indexOfChild(title)
         val rowParams = title.layoutParams
         row.layoutParams = row.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
-        row.minimumHeight = dp(56)
+        row.minimumHeight = maxOf(row.minimumHeight, dp(56))
         parent.removeView(title)
         val holder = FrameLayout(activity)
         val line = LinearLayout(activity).apply {

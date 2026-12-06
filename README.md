@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.3.0-Build2612061541`
+当前版本：`V0.3.1-Build2612062055`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.0)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.0/ElmoSpace-Beta-V0.3.0-Build2612061541.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1/ElmoSpace-Beta-V0.3.1-Build2612062055.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.0)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.3.0-Build2612061541.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.0/ElmoSpace-Beta-V0.3.0-Build2612061541.apk)
+[ElmoSpace-Beta-V0.3.1-Build2612062055.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1/ElmoSpace-Beta-V0.3.1-Build2612062055.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,7 +58,7 @@
 
 ## 当前测试版更新重点
 
-`V0.3.0-Build2612061541` 主要包含以下调整：
+`V0.3.1-Build2612062055` 主要包含以下调整：
 
 - 首页新增下拉刷新，拉到提示「松手刷新」后松手才会刷新。
 - 打开贴文后返回首页，可继续从原来的位置浏览。首页和贴文的页眉固定，正文就绪后先显示文字，图片在各自的位置继续加载。
