@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.PointF
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -22,8 +23,9 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -71,6 +73,9 @@ import com.profans.elmospace.WebRouteRules.normalizeInternalNavigationUri
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var homePullRefresh: HomePullRefreshLayout
+    private lateinit var communitySurface: CommunityBrowserSurface
+    private var mainPageLoading = true
     private lateinit var contentFrame: FrameLayout
     private lateinit var bottomNavigation: LinearLayout
     private var bottomDivider: View? = null
@@ -100,9 +105,20 @@ class MainActivity : ComponentActivity() {
     private var officialFeatureTargetPath: String? = null
     private var officialFeatureOriginTab = TAB_MINE
     private var officialFeatureTransitionPending = false
-    private var threadForwardTransitionPending = false
-    private var threadForwardTransitionGeneration = 0
+    private lateinit var homeNavigationMotion: HomeNavigationMotion
+    private lateinit var pageNavigationMotion: PageNavigationMotion
+    private var activeHomeShortcut: Uri? = null
+    private var lastMasterUrl: String? = null
+    private var homeTouchDown: PointF? = null
+    private var recentHomeTap: PointF? = null
+    private var recentHomeTapTime = 0L
+    private var creativeShortcutTime = -10_000L
     private var appliedDarkMode = false
+    private val themeFade by lazy { ThemeFade(this) }
+    private var restartWithThemeFade = false
+    private var awaitingThemeFrame = false
+    private var themeFrameRequested = false
+    private val themeFadeFallback = Runnable { finishThemeFade() }
     private var postUpdateDialog: AlertDialog? = null
     private var startupUpdateCheckPending = false
     private var anniversaryDialog: Dialog? = null
@@ -151,8 +167,12 @@ class MainActivity : ComponentActivity() {
         appliedDarkMode = AppTheme.isDarkMode(applicationContext)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        awaitingThemeFrame = savedInstanceState?.getBoolean(STATE_THEME_FADE) == true &&
+            ThemeFade.enabled(this)
+        if (awaitingThemeFrame) themeFade.showCover(getColor(R.color.app_background))
 
         bindViews()
+        if (awaitingThemeFrame) webView.postDelayed(themeFadeFallback, THEME_FADE_TIMEOUT_MS)
         applyBottomMenuSettings()
         applyAccentColor()
         applySystemBarInsets()
@@ -175,6 +195,7 @@ class MainActivity : ComponentActivity() {
             mainFrameAutomaticRetryCount = 0
             automaticRetryTargetUrl = null
             resetWebViewVisualState()
+            communitySurface.cancelLoading(reset = true)
             webView.loadUrl(lastFailedUrl)
         }
 
@@ -276,7 +297,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (appliedDarkMode != AppTheme.isDarkMode(applicationContext)) {
+        val targetDark = AppTheme.isDarkMode(applicationContext)
+        if (appliedDarkMode != targetDark) {
+            restartWithThemeFade = ThemeFade.enabled(this)
+            if (restartWithThemeFade) {
+                themeFade.showCover(AppTheme.wrap(this, targetDark).getColor(R.color.app_background))
+            }
             recreate()
             return
         }
@@ -356,6 +382,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         startupUiResumed = false
+        homeNavigationMotion.cancel()
+        pageNavigationMotion.cancel()
+        homePullRefresh.cancelPull()
         communityNotifications.stop()
         CommunityRefreshJob.setCommunityVisible(this, false)
         super.onPause()
@@ -363,8 +392,27 @@ class MainActivity : ComponentActivity() {
 
     private fun bindViews() {
         webView = findViewById(R.id.webView)
+        homePullRefresh = findViewById<HomePullRefreshLayout>(R.id.homePullRefresh).apply {
+            canRefresh = ::canPullRefreshHome
+            onRefresh = {
+                mainPageLoading = true
+                webView.reload()
+            }
+        }
         communityNotifications = CommunityNotificationMonitor(this, webView)
         contentFrame = findViewById(R.id.contentFrame)
+        val surfacePosition = contentFrame.indexOfChild(homePullRefresh)
+        val surfaceParams = homePullRefresh.layoutParams
+        contentFrame.removeView(homePullRefresh)
+        communitySurface = CommunityBrowserSurface(this, webView, homePullRefresh) { action ->
+            performCommunityToolbarAction(webView, action)
+        }
+        contentFrame.addView(communitySurface, surfacePosition, surfaceParams)
+        communitySurface.onPageReady = ::revealHomeNavigationWhenDrawn
+        pageNavigationMotion = PageNavigationMotion(homePullRefresh)
+        homeNavigationMotion = HomeNavigationMotion(contentFrame, getColor(R.color.app_background)) {
+            communitySurface.headerHeight
+        }
         bottomNavigation = findViewById(R.id.bottomNavigation)
         bottomDivider = findViewById(R.id.bottomDivider)
         errorOverlay = findViewById(R.id.errorOverlay)
@@ -381,13 +429,18 @@ class MainActivity : ComponentActivity() {
             context = this,
             contentFrame = contentFrame,
             masterWebView = webView,
+            masterSurface = communitySurface,
             progressBar = progressBar,
             errorOverlay = errorOverlay,
             bridgeName = JS_BRIDGE_NAME,
             isActive = ::isParallelBrowsingActive,
             onSpaceChanged = ::syncTabletBrowsingMode,
-            onDetailVisibilityChanged = ::injectHideWebNavCss,
+            onDetailVisibilityChanged = {
+                setBottomMenuVisibility(bottomMenuVisibility(webView.url))
+                injectHideWebNavCss()
+            },
             configureWebViewSettings = ::configureWebViewSettings,
+            onDetailToolbarAction = ::performCommunityToolbarAction,
             createDetailWebViewClient = ::createTabletDetailWebViewClient,
             createDetailWebChromeClient = ::createDetailWebChromeClient,
             createBridge = { NativeUiBridge() }
@@ -396,6 +449,47 @@ class MainActivity : ComponentActivity() {
             tabletParallelBrowser.prepareTabletLayout()
         }
     }
+
+    private fun canPullRefreshHome(): Boolean = selectedTab == TAB_HOME &&
+        pendingRootTab == null && !imagePreviewVisible && !mainPageLoading &&
+        !pageHasMainFrameError && !tabletParallelBrowser.isFullscreenDetail && isRootUrl(webView.url)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                recentHomeTap = null
+                creativeShortcutTime = -10_000L
+                homeTouchDown = if (isRootUrl(webView.url) && !imagePreviewVisible) {
+                    val position = IntArray(2)
+                    webView.getLocationOnScreen(position)
+                    if (event.rawX >= position[0] && event.rawX < position[0] + webView.width &&
+                        event.rawY >= position[1] && event.rawY < position[1] + webView.height
+                    ) PointF(event.rawX, event.rawY) else null
+                } else null
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val start = homeTouchDown
+                if (start != null) {
+                    val slop = ViewConfiguration.get(this).scaledTouchSlop
+                    if (kotlin.math.abs(event.rawX - start.x) > slop ||
+                        kotlin.math.abs(event.rawY - start.y) > slop
+                    ) homeTouchDown = null
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (homeTouchDown != null) {
+                    recentHomeTap = PointF(event.rawX, event.rawY)
+                    recentHomeTapTime = android.os.SystemClock.uptimeMillis()
+                }
+                homeTouchDown = null
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> homeTouchDown = null
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun homeTapOrigin() =
+        recentHomeTap?.takeIf { android.os.SystemClock.uptimeMillis() - recentHomeTapTime <= 1_000L }
 
     private fun showMobileDataWarningIfNeeded() {
         if (!AppPreferences.isMobileDataWarningEnabled(this)) return
@@ -533,18 +627,22 @@ class MainActivity : ComponentActivity() {
 
     private fun syncTabletBrowsingMode() {
         val active = isParallelBrowsingActive()
-        if (!active) closeTabletDetailPane()
-        if (active && selectedTab == TAB_HOME) injectTabletThreadSplitInterceptor()
+        if (!active && !tabletParallelBrowser.isFullscreenDetail) closeTabletDetailPane()
+        if (selectedTab == TAB_HOME) injectTabletThreadSplitInterceptor()
         else removeTabletThreadSplitInterceptor()
+        injectHideWebNavCss()
     }
 
     private fun configureBottomNavigation() {
-        (bottomNavigation as? BottomMenuView)?.onSelectionPreviewChanged = {
-            selectNativeTab(selectedTab)
+        (bottomNavigation as? BottomMenuView)?.apply {
+            onSelectionPreviewChanged = { selectNativeTab(selectedTab) }
         }
         navItems[TAB_HOME].setOnClickListener { openRootTab(TAB_HOME) }
         navItems[TAB_FOLLOW].setOnClickListener { openRootTab(TAB_FOLLOW) }
         navItems[TAB_PUBLISH].setOnClickListener {
+            homeNavigationMotion.cancel()
+            pageNavigationMotion.cancel()
+            homePullRefresh.cancelPull()
             closeTabletDetailPane()
             selectedTab = TAB_PUBLISH
             selectNativeTab(TAB_PUBLISH)
@@ -556,9 +654,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openRootTab(tab: Int) {
+        homeNavigationMotion.cancel()
+        pageNavigationMotion.cancel()
+        homePullRefresh.cancelPull()
         closeTabletDetailPane()
         selectedTab = tab
         selectNativeTab(tab)
+        communitySurface.sync(webView.url, homeSelected = tab == TAB_HOME, imagePreview = imagePreviewVisible)
         if (tab == TAB_HOME) injectTabletThreadSplitInterceptor()
         else removeTabletThreadSplitInterceptor()
 
@@ -617,6 +719,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            mainPageLoading = true
             if (url != automaticRetryTargetUrl) {
                 mainFrameAutomaticRetryCount = 0
                 automaticRetryTargetUrl = null
@@ -630,9 +733,11 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (view.url == url) mainPageLoading = false
             FeedbackLog.add(this@MainActivity, feedbackPage(url), FeedbackLog.Event.OPENED)
             verifyMainFrameHasVisibleContent(url)
             updateNativeChrome(url)
+            communitySurface.applyWebHeader()
             injectImagePreviewObserver()
             injectDarkModeStyles(url)
             injectEnhancedLikeInteraction(url)
@@ -641,7 +746,8 @@ class MainActivity : ComponentActivity() {
             syncSignAuthToken()
             communityNotifications.refresh()
             finishOfficialFeatureTransitionIfNeeded(url)
-            finishThreadForwardTransitionIfNeeded(url)
+            revealHomeNavigationWhenDrawn(url)
+            syncAnimatedPageBack(url)
 
             if (!pageHasMainFrameError) {
                 errorOverlay.visibility = View.GONE
@@ -678,6 +784,12 @@ class MainActivity : ComponentActivity() {
             }
             if (!isSettingsUrl(url)) officialSettingsVisible = false
             updateNativeChrome(url)
+            communitySurface.applyWebHeader()
+            if (!mainPageLoading) {
+                pageNavigationMotion.returnCommitted(url)
+                revealHomeNavigationWhenDrawn(url)
+            }
+            syncAnimatedPageBack(url)
             if (isRootUrl(url)) {
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
@@ -691,9 +803,11 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageCommitVisible(view: WebView, url: String) {
             injectDarkModeStyles(url)
+            communitySurface.applyWebHeader()
+            pageNavigationMotion.returnCommitted(url)
             if (isRootUrl(url)) injectTabletThreadSplitInterceptor()
             finishOfficialFeatureTransitionIfNeeded(url)
-            finishThreadForwardTransitionIfNeeded(url)
+            revealHomeNavigationWhenDrawn(url)
             view.postDelayed(
                 { verifyMainFrameHasVisibleContent(url) },
                 MAIN_FRAME_RENDER_CHECK_DELAY_MS
@@ -762,11 +876,12 @@ class MainActivity : ComponentActivity() {
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             if (view !== tabletParallelBrowser.detailWebView) return
             if (closeTabletDetailPaneIfReturnedToMaster(url)) return
+            tabletParallelBrowser.onLoadCommitted(view, url)
             injectTabletDetailScripts(view, url)
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            tabletParallelBrowser.onLoadCommitted(view, url)
+            tabletParallelBrowser.onPageCommitVisible(view, url)
             injectDarkModeStyles(url, view)
         }
 
@@ -894,6 +1009,7 @@ class MainActivity : ComponentActivity() {
 
     private fun injectTabletDetailScripts(targetWebView: WebView, url: String) {
         injectDarkModeStyles(url, targetWebView)
+        injectImagePreviewObserver(targetWebView)
         injectEnhancedLikeInteraction(url, targetWebView)
         injectThreadShareInterceptor(url, targetWebView)
         injectBrowsingHistoryCollector(url, targetWebView)
@@ -906,8 +1022,14 @@ class MainActivity : ComponentActivity() {
     private fun handleMainFrameNavigation(uri: Uri): Boolean {
         val normalizedInternalUri = normalizeInternalNavigationUri(uri)
         val targetUri = normalizedInternalUri ?: uri
-        if (shouldOpenInTabletDetail(targetUri) && openTabletDetailPane(targetUri)) {
-            return true
+        if (isRootUrl(webView.url)) {
+            if (isThreadInfoUri(targetUri)) {
+                openHomeThreadWithMotion(targetUri)
+                return true
+            }
+            if (isHomeShortcut(targetUri)) {
+                startHomeShortcutMotion(targetUri)
+            }
         }
         if (normalizedInternalUri != null && normalizedInternalUri != uri) {
             webView.loadUrl(normalizedInternalUri.toString())
@@ -923,10 +1045,6 @@ class MainActivity : ComponentActivity() {
             return true
         }
         officialSettingsVisible = false
-        if (isRootUrl(webView.url) && isThreadInfoUri(targetUri)) {
-            startThreadForwardTransition(targetUri.toString())
-            return true
-        }
         if (isInternalAppUri(uri) || normalizedInternalUri != null) return false
         openExternalUrl(uri)
         return true
@@ -1028,51 +1146,138 @@ class MainActivity : ComponentActivity() {
             .start()
     }
 
-    private fun startThreadForwardTransition(targetUrl: String) {
-        val generation = ++threadForwardTransitionGeneration
-        threadForwardTransitionPending = true
-        webView.animate().cancel()
-        webView.translationX = 0f
-        webView.animate()
-            .alpha(THREAD_TRANSITION_DIM_ALPHA)
-            .translationX(0f)
-            .setDuration(THREAD_TRANSITION_FADE_OUT_MS)
-            .setInterpolator(LinearInterpolator())
-            .withEndAction {
-                if (
-                    threadForwardTransitionPending &&
-                    generation == threadForwardTransitionGeneration
-                ) {
-                    webView.postDelayed(
-                        {
-                            if (
-                                threadForwardTransitionPending &&
-                                generation == threadForwardTransitionGeneration
-                            ) {
-                                webView.loadUrl(targetUrl)
-                            }
-                        },
-                        THREAD_TRANSITION_LOAD_DELAY_MS
-                    )
+    private fun openHomeThreadWithMotion(uri: Uri) {
+        val url = uri.toString()
+        if (homeNavigationMotion.expects(url) || pageNavigationMotion.expects(url)) return
+        val shortcut = isHomeShortcut(uri)
+        val parallel = isParallelBrowsingActive()
+        val tap = homeTapOrigin()
+        val tappedAt = if (tap != null) recentHomeTapTime else android.os.SystemClock.uptimeMillis()
+        if (shouldOpenInTabletDetail(uri) && openTabletDetailPane(uri, tappedAt = tappedAt)) return
+        val diffusion = !shortcut && !parallel && AppPreferences.usesDiffusionThreadAnimation(this)
+        if (selectedTab == TAB_HOME && isRootUrl(webView.url) &&
+            uri.getQueryParameter("id")?.toLongOrNull()?.let { it > 0L } == true
+        ) {
+            if (diffusion) {
+                homeNavigationMotion.startDiffusion(url, tap, holdForHandoff = true) {
+                    val presented = homeNavigationMotion.handoffCompletion()
+                    if (openTabletDetailPane(uri, fullScreen = true, immediateOpen = true, tappedAt = tappedAt)) {
+                        tabletParallelBrowser.whenDetailPresented(presented)
+                    } else {
+                        presented()
+                    }
                 }
+            } else {
+                openTabletDetailPane(uri, fullScreen = true, slideIn = !shortcut, slideOut = !shortcut,
+                    tappedAt = tappedAt)
             }
-            .start()
+        } else if (parallel) {
+            webView.loadUrl(url)
+        } else if (shortcut) {
+            startHomeShortcutMotion(uri)
+            webView.loadUrl(url)
+        } else if (diffusion) {
+            homeNavigationMotion.startDiffusion(url, homeTapOrigin()) { webView.loadUrl(url) }
+        } else {
+            prepareThreadSlide(uri)
+            webView.loadUrl(url)
+        }
     }
 
-    private fun finishThreadForwardTransitionIfNeeded(url: String?) {
-        if (!threadForwardTransitionPending || url.isNullOrBlank()) return
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
-        if (!isThreadInfoUri(uri)) return
-        threadForwardTransitionPending = false
-        webView.animate().cancel()
-        webView.translationX = 0f
-        webView.alpha = THREAD_TRANSITION_DIM_ALPHA
-        webView.animate()
-            .alpha(1f)
-            .translationX(0f)
-            .setDuration(THREAD_TRANSITION_FADE_IN_MS)
-            .setInterpolator(LinearInterpolator())
-            .start()
+    private fun prepareThreadSlide(uri: Uri) {
+        val id = uri.getQueryParameter("id")
+        pageNavigationMotion.prepareThreadEntry { url ->
+            val destination = Uri.parse(url)
+            isThreadInfoUri(destination) && destination.getQueryParameter("id") == id
+        }
+    }
+
+    private fun revealHomeNavigationWhenDrawn(url: String) {
+        if (communitySurface.waitingFor(url)) return
+        if (!homeNavigationMotion.expects(url) && !pageNavigationMotion.expects(url)) return
+        webView.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (isDestroyed || webView.url != url) return
+                homeNavigationMotion.destinationDrawn(url)
+                pageNavigationMotion.destinationDrawn(url)
+            }
+        })
+    }
+
+    private fun isHomeShortcut(uri: Uri): Boolean = selectedTab == TAB_HOME &&
+        (WebRouteRules.isHomeShortcut(uri) ||
+            ((isInternalAppUri(uri) || normalizeInternalNavigationUri(uri) != null) &&
+                android.os.SystemClock.uptimeMillis() - creativeShortcutTime < 1_200L))
+
+    private fun startHomeShortcutMotion(uri: Uri) {
+        activeHomeShortcut = uri
+        val path = uri.path.orEmpty()
+        val wiki = path == "/wikiMobile" || path.startsWith("/wikiMobile/")
+        homeNavigationMotion.start(uri.toString(), singleFade = !wiki)
+    }
+
+    private fun isShortcutPage(uri: Uri): Boolean =
+        (!isThreadInfoUri(uri) && WebRouteRules.isHomeShortcut(uri)) ||
+            activeHomeShortcut?.let { shortcut ->
+                isInternalAppUri(uri) && uri.path == shortcut.path &&
+                    uri.getQueryParameter("id") == shortcut.getQueryParameter("id")
+            } == true
+
+    private fun syncAnimatedPageBack(url: String) {
+        val uri = Uri.parse(url)
+        if (isThreadInfoUri(uri) || isShortcutPage(uri)) {
+            webView.evaluateJavascript(WebInjectionScripts.animatePageBack(), null)
+        }
+    }
+
+    private fun animatePageExit(url: String, navigate: () -> Unit): Boolean {
+        if (imagePreviewVisible) return false
+        val uri = Uri.parse(url)
+        if (isParallelBrowsingActive() && isThreadInfoUri(uri)) return false
+        val shortcut = isShortcutPage(uri)
+        val slide = !shortcut && isThreadInfoUri(uri)
+        if (!shortcut && !slide) return false
+        homeNavigationMotion.cancel()
+        pageNavigationMotion.exit(url, slide, navigate)
+        return true
+    }
+
+    private fun performCommunityToolbarAction(view: WebView, action: CommunityBrowserSurface.Action) {
+        val url = view.url
+        val detailPane = view === tabletParallelBrowser.detailWebView
+        if (detailPane && action in setOf(CommunityBrowserSurface.Action.BACK, CommunityBrowserSurface.Action.HOME)) {
+            if (action == CommunityBrowserSurface.Action.HOME) closeTabletDetailPane() else handleBackNavigation()
+            return
+        }
+        if (url == null) return
+        val home = isRootUrl(url)
+        val thread = isThreadInfoUri(Uri.parse(url))
+        if ((action == CommunityBrowserSurface.Action.SEARCH && !home) ||
+            (action != CommunityBrowserSurface.Action.SEARCH && !thread)
+        ) return
+        val click = {
+            view.evaluateJavascript(WebInjectionScripts.clickCommunityHeader(action)) { result ->
+                if (isDestroyed || view.url != url) return@evaluateJavascript
+                if (result != "true") when (action) {
+                    CommunityBrowserSurface.Action.SEARCH -> view.loadUrl(WebConstants.siteUrl("/m/search"))
+                    CommunityBrowserSurface.Action.BACK ->
+                        if (view.canGoBack()) view.goBack() else view.loadUrl(HOME_URL)
+                    CommunityBrowserSurface.Action.HOME -> view.loadUrl(HOME_URL)
+                    else -> Unit
+                }
+                if (action == CommunityBrowserSurface.Action.FAVORITE && result == "true") {
+                    view.postDelayed({
+                        if (!isDestroyed && view.url == url) {
+                            if (detailPane) tabletParallelBrowser.refreshFavorite() else communitySurface.refreshFavorite()
+                        }
+                    }, 600L)
+                }
+            }
+        }
+        if (!detailPane && (action == CommunityBrowserSurface.Action.BACK ||
+                action == CommunityBrowserSurface.Action.HOME) && animatePageExit(url, click)
+        ) return
+        click()
     }
 
     private fun webTransitionDistance(): Float {
@@ -1084,23 +1289,51 @@ class MainActivity : ComponentActivity() {
         return resources.displayMetrics.widthPixels * ratio
     }
 
-    private fun openTabletDetailPane(uri: Uri): Boolean {
+    private fun openTabletDetailPane(
+        uri: Uri, fullScreen: Boolean = false, slideIn: Boolean = true, slideOut: Boolean = true,
+        immediateOpen: Boolean = false, tappedAt: Long
+    ): Boolean {
         if (uri.getQueryParameter("id")?.toLongOrNull()?.let { it > 0L } != true) return false
-        threadForwardTransitionPending = false
         val detailUri = if (uri.getQueryParameter("back_url").isNullOrBlank()) {
             uri.buildUpon().appendQueryParameter("back_url", "/").build()
         } else uri
-        return tabletParallelBrowser.open(detailUri.toString())
+        return tabletParallelBrowser.open(detailUri.toString(), fullScreen, slideIn, slideOut,
+            immediateOpen, tappedAt)
     }
 
     private fun closeTabletDetailPane() = tabletParallelBrowser.close()
 
     private fun updateNativeChrome(url: String?) {
+        if (url != null && isRootUrl(lastMasterUrl) && !isRootUrl(url) &&
+            !homeNavigationMotion.isRunning && !pageNavigationMotion.isEntering && homeTapOrigin() != null
+        ) {
+            val uri = Uri.parse(url)
+            val shortcut = isHomeShortcut(uri)
+            val thread = isThreadInfoUri(uri)
+            val splitThread = thread && isParallelBrowsingActive()
+            if (shortcut && !splitThread) {
+                startHomeShortcutMotion(uri)
+            } else if (thread && !splitThread) {
+                if (AppPreferences.usesDiffusionThreadAnimation(this)) {
+                    homeNavigationMotion.startDiffusion(url, homeTapOrigin())
+                } else {
+                    prepareThreadSlide(uri)
+                }
+            }
+        }
+        lastMasterUrl = url
+        if (isRootUrl(url)) activeHomeShortcut = null
         if (!isRootUrl(url)) tabletParallelBrowser.close(animate = false)
         syncPublishExitSelection(url)
-        val visibility = if (isRootUrl(url) && !imagePreviewVisible) View.VISIBLE else View.GONE
+        communitySurface.sync(url, homeSelected = selectedTab == TAB_HOME, imagePreview = imagePreviewVisible)
+        val visibility = bottomMenuVisibility(url)
+        if (visibility != View.VISIBLE || selectedTab != TAB_HOME) homePullRefresh.cancelPull()
         setBottomMenuVisibility(visibility)
     }
+
+    private fun bottomMenuVisibility(url: String?): Int =
+        if (isRootUrl(url) && !imagePreviewVisible && !tabletParallelBrowser.isFullscreenDetail) View.VISIBLE
+        else View.GONE
 
     private fun applyBottomMenuSettings() {
         val menu = bottomNavigation as? BottomMenuView ?: return
@@ -1166,9 +1399,9 @@ class MainActivity : ComponentActivity() {
         selectNativeTab(TAB_HOME)
     }
 
-    private fun injectImagePreviewObserver() {
-        if (!isInternalMobileUri(Uri.parse(webView.url ?: return))) return
-        webView.evaluateJavascript(
+    private fun injectImagePreviewObserver(targetWebView: WebView = webView) {
+        if (!isInternalMobileUri(Uri.parse(targetWebView.url ?: return))) return
+        targetWebView.evaluateJavascript(
             WebInjectionScripts.imagePreviewObserver(JS_BRIDGE_NAME),
             null
         )
@@ -2762,6 +2995,7 @@ class MainActivity : ComponentActivity() {
     private inner class NativeUiBridge(private val allowTabletRouting: Boolean = false) {
         @JavascriptInterface
         fun openNativeSettings() {
+            if (!allowTabletRouting) return
             runOnUiThread {
                 if (isRootUrl(webView.url)) this@MainActivity.openNativeSettings()
             }
@@ -2769,9 +3003,32 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun openBrowsingHistory() {
+            if (!allowTabletRouting) return
             runOnUiThread {
                 if (isRootUrl(webView.url) && selectedTab == TAB_MINE) {
                     this@MainActivity.openBrowsingHistory()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun animatePageBack(expectedUrl: String) {
+            if (!allowTabletRouting || expectedUrl.length > 4096) return
+            runOnUiThread {
+                if (isFinishing || isDestroyed || webView.url != expectedUrl) return@runOnUiThread
+                val navigate = {
+                    webView.evaluateJavascript("window.__elmoReplayPageBack?.()", null)
+                }
+                if (!animatePageExit(expectedUrl, navigate)) navigate()
+            }
+        }
+
+        @JavascriptInterface
+        fun markHomeCreativeShortcut() {
+            if (!allowTabletRouting) return
+            runOnUiThread {
+                if (selectedTab == TAB_HOME && isRootUrl(webView.url)) {
+                    creativeShortcutTime = android.os.SystemClock.uptimeMillis()
                 }
             }
         }
@@ -2787,7 +3044,7 @@ class MainActivity : ComponentActivity() {
                 if (!isThreadInfoUri(uri) ||
                     uri.getQueryParameter("id")?.toLongOrNull()?.let { it > 0L } != true
                 ) return@runOnUiThread
-                if (!openTabletDetailPane(uri)) startThreadForwardTransition(uri.toString())
+                openHomeThreadWithMotion(uri)
             }
         }
 
@@ -2909,6 +3166,10 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun setImagePreviewVisible(visible: Boolean) {
             runOnUiThread {
+                if (!allowTabletRouting) {
+                    tabletParallelBrowser.setImagePreview(visible)
+                    return@runOnUiThread
+                }
                 imagePreviewVisible = visible
                 updateNativeChrome(webView.url)
             }
@@ -2944,7 +3205,7 @@ class MainActivity : ComponentActivity() {
                         if (AppPreferences.isRefreshHomeAfterSignInEnabled(this@MainActivity)) {
                             webView.postDelayed(
                                 {
-                                    if (isRootUrl(webView.url)) {
+                                    if (isRootUrl(webView.url) && tabletParallelBrowser.detailWebView == null) {
                                         signRefreshNoticePending =
                                             !AppPreferences.isSignRefreshNoticeAcknowledged(
                                                 this@MainActivity
@@ -3047,7 +3308,10 @@ class MainActivity : ComponentActivity() {
         }
         webView.evaluateJavascript(
             WebInjectionScripts.hideWebNavCss(
-                clearance, opaqueHomeHeader = tabletParallelBrowser.detailWebView != null
+                clearance,
+                opaqueHomeHeader = tabletParallelBrowser.detailWebView != null,
+                alignTabletFeedTabs = isParallelBrowsingActive(),
+                nativeHeaderCssPx = communitySurface.headerCssHeight
             ),
             null
         )
@@ -3079,7 +3343,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun injectTabletThreadSplitInterceptor() {
-        if (!isParallelBrowsingActive() || selectedTab != TAB_HOME ||
+        if (selectedTab != TAB_HOME ||
             !isRootUrl(webView.url)
         ) return
         webView.evaluateJavascript(
@@ -3099,6 +3363,7 @@ class MainActivity : ComponentActivity() {
         val script = WebInjectionScripts.clickWebNavItem(webIndex)
 
         webView.evaluateJavascript(script) { result ->
+            if (pendingRootTab != tab) return@evaluateJavascript
             if (result == "true") {
                 pendingRootTab = null
             } else if (attemptsRemaining > 1 && pendingRootTab == tab) {
@@ -3116,10 +3381,12 @@ class MainActivity : ComponentActivity() {
         FeedbackLog.add(this, feedbackPage(url), FeedbackLog.Event.LOAD_FAILED)
         cancelMainFrameLoadWatchdog()
         resetWebViewVisualState()
+        communitySurface.cancelLoading()
         pageHasMainFrameError = true
         lastFailedUrl = url.takeIf { it.startsWith("https://") } ?: HOME_URL
         progressBar.visibility = View.GONE
         errorOverlay.visibility = View.VISIBLE
+        finishThemeFade()
     }
 
     private fun scheduleMainFrameLoadWatchdog(url: String) {
@@ -3163,10 +3430,29 @@ class MainActivity : ComponentActivity() {
                 automaticRetryTargetUrl = null
                 progressBar.visibility = View.GONE
                 if (!pageHasMainFrameError) errorOverlay.visibility = View.GONE
+                awaitDrawnThemeFrame(expectedUrl, generation)
             } else if (recoverIfBlank) {
                 recoverFromBlankMainFrame(expectedUrl)
             }
         }
+    }
+
+    private fun awaitDrawnThemeFrame(url: String, generation: Int) {
+        if (!awaitingThemeFrame || themeFrameRequested) return
+        themeFrameRequested = true
+        webView.postVisualStateCallback(generation.toLong(), object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                themeFrameRequested = false
+                if (generation == mainFrameLoadGeneration && webView.url == url) finishThemeFade()
+            }
+        })
+    }
+
+    private fun finishThemeFade() {
+        if (!awaitingThemeFrame) return
+        awaitingThemeFrame = false
+        webView.removeCallbacks(themeFadeFallback)
+        themeFade.reveal()
     }
 
     private fun recoverFromBlankMainFrame(url: String) {
@@ -3193,12 +3479,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resetWebViewVisualState() {
+        homePullRefresh.cancelPull()
         webView.animate().cancel()
         webView.alpha = 1f
         webView.translationX = 0f
         officialFeatureTransitionPending = false
-        threadForwardTransitionPending = false
-        threadForwardTransitionGeneration++
+        homeNavigationMotion.cancel()
+        pageNavigationMotion.cancel()
     }
 
     private fun hasValidatedInternetConnection(): Boolean {
@@ -3350,6 +3637,7 @@ class MainActivity : ComponentActivity() {
         webView.saveState(outState)
         outState.putInt(STATE_SELECTED_TAB, selectedTab)
         outState.putBoolean(STATE_STARTUP_UPDATE_CHECK_PENDING, startupUpdateCheckPending)
+        outState.putBoolean(STATE_THEME_FADE, restartWithThemeFade)
         super.onSaveInstanceState(outState)
     }
 
@@ -3360,12 +3648,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleBackNavigation() {
-        if (threadForwardTransitionPending) {
-            resetWebViewVisualState()
+        if (imagePreviewVisible) {
+            webView.evaluateJavascript("document.querySelector('.vel-modal .btn__close')?.click()", null)
+            return
         }
+        if (pageNavigationMotion.isExiting) return
+        val canceledOnHome = homeNavigationMotion.isRunning && isRootUrl(webView.url)
+        homeNavigationMotion.cancel()
         if (tabletParallelBrowser.handleBack { uri ->
                 uri == null || isRootUrl(uri.toString())
             }) {
+            return
+        }
+        if (canceledOnHome) {
+            if (mainPageLoading) {
+                webView.stopLoading()
+                mainPageLoading = false
+                cancelMainFrameLoadWatchdog()
+                progressBar.visibility = View.GONE
+            }
             return
         }
         if (returnToNativeSettingsPending && officialFeatureReached) {
@@ -3373,14 +3674,24 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (webView.canGoBack()) {
-            errorOverlay.visibility = View.GONE
-            webView.goBack()
+            val navigate = {
+                errorOverlay.visibility = View.GONE
+                webView.goBack()
+            }
+            val url = webView.url
+            if (url == null || !animatePageExit(url, navigate)) navigate()
         } else {
             finishAfterTransition()
         }
     }
 
     override fun onDestroy() {
+        homeNavigationMotion.cancel()
+        pageNavigationMotion.cancel()
+        communitySurface.cancelLoading()
+        webView.removeCallbacks(themeFadeFallback)
+        awaitingThemeFrame = false
+        themeFade.clear()
         anniversaryDialog?.setOnDismissListener(null)
         anniversaryDialog?.dismiss()
         anniversaryDialog = null
@@ -3428,13 +3739,11 @@ class MainActivity : ComponentActivity() {
         private const val WEB_TRANSITION_TABLET_DISTANCE_RATIO = 0.018f
         private const val WEB_TRANSITION_DIM_ALPHA = 0.72f
         private const val SETTINGS_TRANSITION_DURATION_MS = 240L
-        private const val THREAD_TRANSITION_DIM_ALPHA = 0.82f
-        private const val THREAD_TRANSITION_FADE_OUT_MS = 110L
-        private const val THREAD_TRANSITION_LOAD_DELAY_MS = 70L
-        private const val THREAD_TRANSITION_FADE_IN_MS = 160L
         private const val MOBILE_DATA_WARNING_VISIBLE_MS = 3500L
         private const val MAX_SIGN_AUTH_TOKEN_LENGTH = 8_192
         private const val STATE_SELECTED_TAB = "selected_tab"
         private const val STATE_STARTUP_UPDATE_CHECK_PENDING = "startup_update_check_pending"
+        private const val STATE_THEME_FADE = "main_theme_fade"
+        private const val THEME_FADE_TIMEOUT_MS = 1_200L
     }
 }

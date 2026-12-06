@@ -9,6 +9,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.content.Intent
 import android.content.Context
@@ -60,6 +62,7 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var settingsContent: LinearLayout
     private lateinit var settingsContentScroll: ScrollView
     private val settingsPages = mutableMapOf<SettingsPage, View>()
+    private val settingsHelp by lazy { SettingsHelpBubble(this) }
     private var currentSettingsPage = SettingsPage.CATEGORIES
     private var settingsPageTransitionRunning = false
     private var useSettingsSidebar = false
@@ -124,6 +127,8 @@ class SettingsActivity : ComponentActivity() {
     private var runTestAfterNotificationPermission = false
     private var updatingAccentControls = false
     private var lastAppliedAccentColor: Int? = null
+    private val themeFade by lazy { ThemeFade(this) }
+    private var pendingThemeCover: Int? = null
     private var browseDataProgressDialog: AlertDialog? = null
     private var browseDataProgressText: TextView? = null
     private var browseDataProgressBar: ProgressBar? = null
@@ -169,6 +174,10 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_settings)
+        if (savedInstanceState?.containsKey(KEY_THEME_COVER) == true && ThemeFade.enabled(this)) {
+            themeFade.showCover(savedInstanceState.getInt(KEY_THEME_COVER))
+            themeFade.revealAfterLayout()
+        }
         applyInsets()
 
         settingsTitle = findViewById(R.id.settingsTitle)
@@ -290,10 +299,15 @@ class SettingsActivity : ComponentActivity() {
             openWeiboUser(OFFICIAL_WEIBO_GF2_UID)
         }
         findViewById<View>(R.id.officialWechatGfRow).setOnClickListener {
-            openWechatOfficialAccount(WECHAT_OFFICIAL_ACCOUNT_GF_URL)
+            copyWechatAccountAndOpen(R.string.official_wechat_gf_search_name)
         }
         findViewById<View>(R.id.officialWechatGf2Row).setOnClickListener {
-            openWechatOfficialAccount(WECHAT_OFFICIAL_ACCOUNT_GF2_URL)
+            copyWechatAccountAndOpen(R.string.official_wechat_gf2_search_name)
+        }
+        findViewById<View>(R.id.aboutVersionValue).setOnClickListener {
+            val copied = copyText(getString(R.string.version_display))
+            Toast.makeText(this, if (copied) R.string.about_version_copied
+                else R.string.settings_copy_failed, Toast.LENGTH_SHORT).show()
         }
 
         val deviceSecurityCheckSwitch = findViewById<Switch>(R.id.deviceSecurityCheckSwitch)
@@ -355,7 +369,7 @@ class SettingsActivity : ComponentActivity() {
             autoExchangeSwitch.isChecked = !autoExchangeSwitch.isChecked
         }
         autoExchangeResourceRow.setOnClickListener { openAutoExchangeResources() }
-        autoExchangeReserveRow.setOnClickListener { showAutoExchangeReservePicker() }
+        autoExchangeReserveRow.setOnClickListener { showAutoExchangeReserveInput() }
         findViewById<View>(R.id.testScheduledSignRow).setOnClickListener {
             testScheduledSignIn()
         }
@@ -435,7 +449,6 @@ class SettingsActivity : ComponentActivity() {
         }
         val parallelBrowsingSwitch = findViewById<Switch>(R.id.parallelBrowsingSwitch)
         val parallelBrowsingRow = findViewById<View>(R.id.parallelBrowsingRow)
-        val parallelBrowsingSummary = findViewById<View>(R.id.parallelBrowsingSummary)
         val supportsParallelBrowsing = WindowLayout.isTabletDevice(this)
         parallelBrowsingSwitch.isChecked = AppPreferences.isParallelBrowsingEnabled(this)
         parallelBrowsingSwitch.isEnabled = supportsParallelBrowsing
@@ -446,7 +459,6 @@ class SettingsActivity : ComponentActivity() {
             }
         }
         parallelBrowsingRow.alpha = if (supportsParallelBrowsing) 1f else 0.45f
-        parallelBrowsingSummary.alpha = if (supportsParallelBrowsing) 1f else 0.45f
         parallelBrowsingRow.setOnClickListener {
             if (supportsParallelBrowsing) {
                 parallelBrowsingSwitch.isChecked = !parallelBrowsingSwitch.isChecked
@@ -529,6 +541,8 @@ class SettingsActivity : ComponentActivity() {
         updatePermissionStatuses()
         updateCacheSize()
         updateStorageSpace()
+        bindBrowsingExperienceHelp()
+        bindThreadAnimationPicker()
         val restoredPage = savedInstanceState
             ?.getString(KEY_SETTINGS_PAGE)
             ?.let { runCatching { SettingsPage.valueOf(it) }.getOrNull() }
@@ -542,6 +556,8 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        settingsHelp.clear()
+        if (pendingThemeCover == null) themeFade.clear()
         BrowsingHistoryDataTaskManager.removeListener(browseDataTaskListener)
         browseDataProgressDialog?.dismiss()
         browseDataProgressDialog = null
@@ -553,6 +569,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         credentialTarget?.let { outState.putBoolean("unlockTarget", it) }
         outState.putString(KEY_SETTINGS_PAGE, currentSettingsPage.name)
+        pendingThemeCover?.let { outState.putInt(KEY_THEME_COVER, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -691,6 +708,7 @@ class SettingsActivity : ComponentActivity() {
     )
 
     private fun handleSettingsBack() {
+        if (settingsHelp.dismiss()) return
         if (settingsPageTransitionRunning) return
         if (useSettingsSidebar || currentSettingsPage == SettingsPage.CATEGORIES) {
             finishWithTransition()
@@ -700,6 +718,55 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun openAppFeedback() = startActivity(Intent(this, FeedbackActivity::class.java))
+
+    private fun bindBrowsingExperienceHelp() {
+        fun help(row: Int, @StringRes vararg description: Int) {
+            settingsHelp.bind(findViewById(row), description.joinToString("\n\n") { getString(it) })
+        }
+        help(R.id.darkModeRow, R.string.dark_mode_adaptation_notice)
+        help(R.id.accentColorRow, R.string.accent_color_option_help)
+        help(R.id.splashAnimationRow, R.string.splash_animation_option_help)
+        help(R.id.tabletMenuSideRow, R.string.tablet_menu_side_summary)
+        help(R.id.bottomMenuGlassRow, R.string.bottom_menu_glass_summary)
+        help(R.id.threadAnimationRow, R.string.thread_animation_help)
+        help(R.id.parallelBrowsingRow, R.string.parallel_browsing_summary, R.string.parallel_browsing_pc_layout_note)
+        help(R.id.bottomMenuStyleRow, R.string.bottom_menu_style_option_help)
+        help(R.id.bottomMenuSlideRow, R.string.bottom_menu_slide_summary)
+        help(R.id.enhancedLikeRow, R.string.enhanced_like_interaction_summary)
+        help(R.id.likeEffectOnUnlikeRow, R.string.like_effect_on_unlike_summary)
+        help(R.id.likeEffectRow, R.string.like_effect_choice_option_help)
+        help(R.id.likeEffectManagerRow, R.string.like_effect_manager_summary)
+        help(R.id.likeEffectDurationRow, R.string.like_effect_duration_option_help)
+        help(R.id.likeEffectSizeRow, R.string.like_effect_size_option_help)
+        help(R.id.likeEffectPreviewRow, R.string.test_like_effect_summary)
+        help(R.id.useSystemProxyRow, R.string.use_system_proxy_summary)
+        help(R.id.mobileDataWarningRow, R.string.mobile_data_warning_summary)
+        help(R.id.mobileDataUsageRow, R.string.mobile_data_usage_summary)
+        help(R.id.feedPreloadRow, R.string.feed_preload_summary)
+        help(R.id.preloadScreensRow, R.string.feed_preload_notice)
+        help(R.id.communityNotificationsRow, R.string.community_notifications_summary)
+        help(R.id.communityReplyRow, R.string.community_reply_option_help)
+        help(R.id.communityLikeRow, R.string.community_like_option_help)
+        help(R.id.communityFollowRow, R.string.community_follow_option_help)
+        help(R.id.communityNoticeRow, R.string.community_notice_option_help)
+        help(R.id.communityBackgroundRow, R.string.community_background_summary)
+        help(R.id.communityBackgroundIntervalRow, R.string.community_interval_option_help)
+        help(R.id.communitySystemNotificationRow, R.string.community_system_option_help)
+    }
+
+    private fun bindThreadAnimationPicker() {
+        val labels = arrayOf(getString(R.string.thread_animation_classic), getString(R.string.thread_animation_diffusion))
+        val value = findViewById<TextView>(R.id.threadAnimationValue)
+        fun selectedIndex() = if (AppPreferences.usesDiffusionThreadAnimation(this)) 1 else 0
+        value.text = labels[selectedIndex()]
+        value.setTextColor(AppAccentColor.color(this))
+        findViewById<View>(R.id.threadAnimationRow).setOnClickListener {
+            showModernOptionPicker(R.string.thread_loading_animation, labels, selectedIndex()) { index ->
+                AppPreferences.setDiffusionThreadAnimation(this, index == 1)
+                value.text = labels[index]
+            }
+        }
+    }
 
     private fun showSettingsPage(page: SettingsPage, forward: Boolean = true) {
         if (settingsPageTransitionRunning || page == currentSettingsPage) return
@@ -813,22 +880,36 @@ class SettingsActivity : ComponentActivity() {
         autoExchangeReserveRow.visibility = if (exchangeEnabled) View.VISIBLE else View.GONE
     }
 
-    private fun showAutoExchangeReservePicker() {
-        val values = (0..20).map { it * 10 }
-        val labels = values.map {
-            getString(R.string.auto_exchange_reserve_score_value, it)
-        }.toTypedArray()
-        val selectedIndex = values.indexOf(AppPreferences.getAutoExchangeReserveScore(this))
-            .takeIf { it >= 0 } ?: 0
-        showModernNumberPicker(
-            titleRes = R.string.auto_exchange_reserve_score,
-            minValue = 0,
-            maxValue = labels.lastIndex,
-            selectedValue = selectedIndex,
-            displayedValues = labels
-        ) { index ->
-            AppPreferences.setAutoExchangeReserveScore(this, values[index])
+    private fun showAutoExchangeReserveInput() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setText(AppPreferences.getAutoExchangeReserveScore(this@SettingsActivity).toString())
+            setSelectAllOnFocus(true)
+        }
+        val container = FrameLayout(this).apply {
+            setPadding(24.dp(), 8.dp(), 24.dp(), 0)
+            addView(input, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.auto_exchange_reserve_score)
+            .setMessage(R.string.auto_exchange_reserve_score_summary)
+            .setView(container)
+            .setNegativeButton(R.string.permission_cancel, null)
+            .setPositiveButton(R.string.permission_confirm, null)
+            .show()
+        tintDialogButtons(dialog)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val score = ExchangeReservePolicy.parse(input.text.toString())
+            if (score == null) {
+                input.error = getString(R.string.auto_exchange_reserve_score_invalid)
+                return@setOnClickListener
+            }
+            AppPreferences.setAutoExchangeReserveScore(this, score)
             updateAutoExchangeReserveValue()
+            dialog.dismiss()
         }
     }
 
@@ -1071,13 +1152,34 @@ class SettingsActivity : ComponentActivity() {
             .setTitle(R.string.dark_mode)
             .setSingleChoiceItems(labels, checked) { dialog, index ->
                 dialog.dismiss()
-                if (index != checked) {
-                    AppPreferences.setDarkMode(this, modes[index])
-                    recreate()
-                }
+                if (index != checked) applyDarkModeSelection(modes[index])
             }
             .setNegativeButton(R.string.permission_cancel, null)
             .show()
+    }
+
+    private fun applyDarkModeSelection(mode: Int) {
+        val targetDark = AppTheme.isDarkMode(this, mode)
+        if (targetDark == AppTheme.isDarkMode(this)) {
+            AppPreferences.setDarkMode(this, mode)
+            updateDarkModeValue()
+            return
+        }
+        if (!ThemeFade.enabled(this)) {
+            AppPreferences.setDarkMode(this, mode)
+            recreate()
+            return
+        }
+        val currentBackground = getColor(R.color.app_background)
+        val targetBackground = AppTheme.wrap(this, targetDark).getColor(R.color.app_background)
+        val coverColor = ColorUtils.blendARGB(currentBackground, targetBackground, 0.5f)
+        themeFade.conceal(coverColor) {
+            if (!isFinishing && !isDestroyed) {
+                pendingThemeCover = coverColor
+                AppPreferences.setDarkMode(this, mode)
+                recreate()
+            }
+        }
     }
 
     private fun updateDarkModeValue() {
@@ -2356,6 +2458,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        themeFade.clear()
         unlockSignal.cancel()
         super.onDestroy()
     }
@@ -2419,10 +2522,35 @@ class SettingsActivity : ComponentActivity() {
         openExternalUrl(webUrl)
     }
 
-    private fun openWechatOfficialAccount(accountUrl: String) {
-        if (tryOpenPackage(accountUrl, WECHAT_PACKAGE)) return
-        if (tryOpenPackage(WECHAT_OFFICIAL_ACCOUNTS_DEEP_LINK, WECHAT_PACKAGE)) return
-        openExternalUrl(accountUrl)
+    private fun copyText(text: String): Boolean {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return false
+        return runCatching {
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        }.isSuccess
+    }
+
+    private fun copyWechatAccountAndOpen(@StringRes name: Int) {
+        val copied = copyText(getString(name))
+        val opened = launchWechat()
+        val message = when {
+            copied && opened -> R.string.official_wechat_name_copied
+            copied -> R.string.official_wechat_name_copied_unavailable
+            opened -> R.string.settings_copy_failed
+            else -> R.string.official_wechat_unavailable
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun launchWechat(): Boolean {
+        return try {
+            val launcher = packageManager.getLaunchIntentForPackage(WECHAT_PACKAGE) ?: return false
+            startActivity(launcher)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     private fun tryOpenPackage(url: String, packageName: String): Boolean {
@@ -2462,6 +2590,7 @@ class SettingsActivity : ComponentActivity() {
     private companion object {
         val historyProtectionExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val KEY_SETTINGS_PAGE = "settings_page"
+        private const val KEY_THEME_COVER = "settings_theme_cover"
         private const val SETTINGS_PAGE_TRANSLATION_RATIO = 0.04f
         private const val SETTINGS_PAGE_FADED_ALPHA = 0.72f
         private const val SETTINGS_PAGE_OUT_DURATION_MS = 90L
@@ -2489,11 +2618,5 @@ class SettingsActivity : ComponentActivity() {
         private const val OFFICIAL_WEIBO_GF_UID = 5611537367L
         private const val OFFICIAL_WEIBO_GF2_UID = 7367502517L
         private const val WECHAT_PACKAGE = "com.tencent.mm"
-        private const val WECHAT_OFFICIAL_ACCOUNT_GF_URL =
-            "https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=MzI4NjI3OTIyOA%3D%3D&scene=124#wechat_redirect"
-        private const val WECHAT_OFFICIAL_ACCOUNT_GF2_URL =
-            "https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=Mzg4NTM0NTI2MA%3D%3D&scene=124#wechat_redirect"
-        private const val WECHAT_OFFICIAL_ACCOUNTS_DEEP_LINK =
-            "weixin://dl/officialaccounts"
     }
 }

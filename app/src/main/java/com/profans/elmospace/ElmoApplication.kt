@@ -37,6 +37,9 @@ class ElmoApplication : Application() {
                 activity.finish()
             }
             override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityPostCreated(activity: Activity, state: Bundle?) {
+                if (!activity.isFinishing) GestureBarScrim.attach(activity)
+            }
             override fun onActivityResumed(activity: Activity) {
                 val flag = WindowManager.LayoutParams.FLAG_SECURE
                 if (DeviceUnlock.enabled(activity) || activity is FeedbackActivity) activity.window.addFlags(flag)

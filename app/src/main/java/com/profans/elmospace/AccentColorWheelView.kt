@@ -33,6 +33,7 @@ class AccentColorWheelView @JvmOverloads constructor(
     private var centerX = 0f
     private var centerY = 0f
     private var hsv = floatArrayOf(24f, 0.88f, 0.95f)
+    private var dragPointerId = MotionEvent.INVALID_POINTER_ID
     var onColorChanged: ((Int) -> Unit)? = null
 
     fun setColor(color: Int) {
@@ -58,13 +59,55 @@ class AccentColorWheelView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action != MotionEvent.ACTION_DOWN && event.action != MotionEvent.ACTION_MOVE) {
-            return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val dx = event.x - centerX
+                val dy = event.y - centerY
+                if (wheelRadius <= 0f || dx * dx + dy * dy > wheelRadius * wheelRadius) return false
+                dragPointerId = event.getPointerId(0)
+                parent?.requestDisallowInterceptTouchEvent(true)
+                pickColor(event.x, event.y)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(dragPointerId)
+                if (index >= 0) pickColor(event.getX(index), event.getY(index))
+            }
+            MotionEvent.ACTION_UP -> {
+                if (dragPointerId != MotionEvent.INVALID_POINTER_ID) {
+                    pickColor(event.x, event.y)
+                    performClick()
+                }
+                endDrag()
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.getPointerId(event.actionIndex) == dragPointerId) endDrag()
+            }
+            MotionEvent.ACTION_CANCEL -> endDrag()
         }
-        val dx = event.x - centerX
-        val dy = event.y - centerY
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        endDrag()
+        super.onDetachedFromWindow()
+    }
+
+    private fun endDrag() {
+        if (dragPointerId == MotionEvent.INVALID_POINTER_ID) return
+        dragPointerId = MotionEvent.INVALID_POINTER_ID
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    private fun pickColor(x: Float, y: Float) {
+        if (wheelRadius <= 0f) return
+        val dx = x - centerX
+        val dy = y - centerY
         val distance = sqrt(dx * dx + dy * dy)
-        if (distance > wheelRadius) return true
         var hue = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
         if (hue < 0f) hue += 360f
         hsv[0] = hue
@@ -73,7 +116,6 @@ class AccentColorWheelView @JvmOverloads constructor(
         val color = AppAccentColor.normalizeColor(Color.HSVToColor(hsv))
         onColorChanged?.invoke(color)
         invalidate()
-        return true
     }
 
     private fun createWheelBitmap(width: Int, height: Int): Bitmap {

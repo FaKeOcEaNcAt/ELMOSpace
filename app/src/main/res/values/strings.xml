@@ -59,6 +59,14 @@
     <string name="page_load_failed">页面加载失败</string>
     <string name="page_load_failed_detail">请检查网络连接后重试</string>
     <string name="retry">重新加载</string>
+    <string name="home_pull_to_refresh">下拉刷新</string>
+    <string name="home_release_to_refresh">松手刷新</string>
+    <string name="community_toolbar_thread">贴 文</string>
+    <string name="community_toolbar_search">搜索</string>
+    <string name="community_toolbar_back">返回</string>
+    <string name="community_toolbar_share">分享贴文</string>
+    <string name="community_toolbar_favorite">收藏贴文</string>
+    <string name="community_toolbar_unfavorite">取消收藏贴文</string>
     <string name="cannot_open_link">无法打开该链接</string>
     <string name="upload_file_invalid">所选文件无法安全读取，请重新选择</string>
     <string name="choose_upload_source">选择上传方式</string>
@@ -75,6 +83,13 @@
     <string name="official_weibo_gf2">Weibo少女前线2-追放</string>
     <string name="official_wechat_gf">WeChat少女前线订阅号</string>
     <string name="official_wechat_gf2">WeChat少女前线2-追放制作组</string>
+    <string name="official_wechat_gf_search_name">少女前线订阅号</string>
+    <string name="official_wechat_gf2_search_name">少女前线2追放</string>
+    <string name="official_wechat_name_copied">已复制公众号名称，需要手动搜索</string>
+    <string name="official_wechat_name_copied_unavailable">已复制公众号名称，无法打开微信</string>
+    <string name="official_wechat_unavailable">未能复制公众号名称，也无法打开微信</string>
+    <string name="about_version_copied">已复制软件版本号</string>
+    <string name="settings_copy_failed">无法复制，请重试</string>
     <string name="official_steam_gf">Steam少女前线</string>
     <string name="official_steam_gf2">Steam少女前線2：追放(国际服 锁国区)</string>
     <string name="official_gf2_website">少女前线2-追放官方网站</string>
@@ -169,8 +184,9 @@
     <string name="auto_exchange_resources">自动兑换资源</string>
     <string name="auto_exchange_resources_summary">同步当前限购状态并选择自动兑换资源</string>
     <string name="auto_exchange_reserve_score">积分保留底线</string>
-    <string name="auto_exchange_reserve_score_summary">兑换后至少保留的社区积分，避免积分被全部用完</string>
+    <string name="auto_exchange_reserve_score_summary">兑换后至少保留的社区积分。当前积分低于保留底线时，不执行自动兑换。</string>
     <string name="auto_exchange_reserve_score_value">%1$d 积分</string>
+    <string name="auto_exchange_reserve_score_invalid">请输入 0 到 2147483647 之间的整数</string>
     <string name="auto_exchange_sync_section">限购状态</string>
     <string name="auto_exchange_sync_now">同步当前限购状态</string>
     <string name="auto_exchange_syncing">同步中…</string>
@@ -232,6 +248,23 @@
     <string name="dark_mode_off">关闭</string>
     <string name="settings_browsing_section">浏览</string>
     <string name="parallel_browsing">平行浏览</string>
+    <string name="thread_loading_animation">贴文加载动画</string>
+    <string name="thread_animation_classic">经典</string>
+    <string name="thread_animation_diffusion">扩散</string>
+    <string name="thread_animation_help">经典：贴文从右侧滑入。扩散：圆形遮罩从点击位置扩张到全屏后淡出。两种样式退出时都向右滑出。</string>
+    <string name="settings_option_help">查看「%1$s」说明</string>
+    <string name="accent_color_option_help">更改按钮、开关和选中状态等 App 元素的强调色。可使用追放橙，或通过调色盘、十六进制和 RGB 自定义。</string>
+    <string name="splash_animation_option_help">控制冷启动时是否播放 Elmo Space 动画。关闭后直接进入社区，仍需等待网页加载。</string>
+    <string name="bottom_menu_style_option_help">经典样式贴在窗口边缘；新样式使用圆角悬浮菜单。此选项不改变菜单入口。</string>
+    <string name="like_effect_choice_option_help">选择点赞时播放的表情包。选择随机后，每次播放时都会从可用表情中选一张。</string>
+    <string name="like_effect_duration_option_help">设置表情包动画的驻留时间，可选 1 至 10 秒。</string>
+    <string name="like_effect_size_option_help">设置表情包相对点赞按钮的大小，可选 1 至 5 倍。</string>
+    <string name="community_reply_option_help">控制是否接收官方社区的新评论和回复通知。</string>
+    <string name="community_like_option_help">控制是否接收官方社区的点赞互动通知。</string>
+    <string name="community_follow_option_help">控制是否接收官方社区的新关注通知。</string>
+    <string name="community_notice_option_help">控制是否接收官方社区的站内系统通知。</string>
+    <string name="community_interval_option_help">后台社区通知的刷新间隔可设为 1 分钟到 1 天。设为 5 分钟或更短可能增加耗电，系统也可能延后刷新。</string>
+    <string name="community_system_option_help">打开 Android 的通知设置，管理 App 通知权限与系统通知渠道。</string>
     <string name="parallel_browsing_summary">允许用户在日常浏览中充分利用平板的大屏优势，在主页访问文章的时候可以直接在侧边空闲的空间打开贴文，和主页平行浏览</string>
     <string name="parallel_browsing_pc_layout_note">目前平行浏览沿用移动端布局，因为同时适配电脑版和移动版网页的工作量较大。等适配流程更成熟后，会考虑为平板开放电脑版视图。</string>
     <string name="parallel_browsing_unavailable_message">这个是大屏设备专属的功能，放在手机上浏览可能效果不佳，请谅解</string>
@@ -251,7 +284,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.2.3 Build2612061334</string>
+    <string name="version_display">V0.3.0 Build2612061541</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -266,7 +299,7 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v044_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v045_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -364,6 +397,8 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v045_title">V0.3.0 Build2612061541</string>
+    <string name="changelog_v045_body">• 首页新增下拉刷新，拉到提示「松手刷新」后松手才会刷新。\n• 打开贴文后返回首页，可继续从原来的位置浏览。首页和贴文的页眉固定，正文就绪后先显示文字，图片在各自的位置继续加载。\n• 贴文进入动画可选择「经典」或「扩散」。优化首页快捷入口的进出过渡；平板平行浏览只保留分栏动画和加载骨架。\n• 优化底栏滑行吸附和系统手势条渐变，开启或关闭深色模式时使用淡变过渡。\n• 浏览体验设置的功能说明改为点问号查看，修复调色盘上下拖动时页面跟着滚动的问题。\n• 关于页支持点按复制版本号；官方微信入口复制公众号名称后打开微信，方便手动搜索。\n• 自动兑换可手动输入积分保留底线，余额低于底线时不执行兑换。</string>
     <string name="changelog_v044_title">V0.2.3 Build2612061334</string>
     <string name="changelog_v044_body">• 新增问题反馈：可在设置里选择反馈渠道，也可摇晃手机报告问题、框选截图并查看私密回执。\n• 版本设置新增「重新安装当前版本」。\n• 系统手势条融入页面底部，保留正常的系统手势。\n• 12 月 5 日至 12 日，首次打开 App 会显示追放三周年祝福和彩带。</string>
     <string name="changelog_v043_title">V0.2.2 Build2612050008</string>

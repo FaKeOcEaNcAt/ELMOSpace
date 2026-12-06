@@ -10,11 +10,17 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <WebView
-            android:id="@+id/webView"
+        <com.profans.elmospace.HomePullRefreshLayout
+            android:id="@+id/homePullRefresh"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@color/app_background" />
+            android:layout_height="match_parent">
+
+            <WebView
+                android:id="@+id/webView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/app_background" />
+        </com.profans.elmospace.HomePullRefreshLayout>
 
         <ProgressBar
             android:id="@+id/progressBar"

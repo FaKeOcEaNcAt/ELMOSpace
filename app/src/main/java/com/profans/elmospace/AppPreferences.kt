@@ -255,11 +255,11 @@ object AppPreferences {
     }
 
     fun getAutoExchangeReserveScore(context: Context) =
-        preferences(context).getInt(KEY_AUTO_EXCHANGE_RESERVE_SCORE, 0).coerceIn(0, 99_999)
+        preferences(context).getInt(KEY_AUTO_EXCHANGE_RESERVE_SCORE, 0).coerceAtLeast(0)
 
     fun setAutoExchangeReserveScore(context: Context, score: Int) {
         preferences(context).edit()
-            .putInt(KEY_AUTO_EXCHANGE_RESERVE_SCORE, score.coerceIn(0, 99_999))
+            .putInt(KEY_AUTO_EXCHANGE_RESERVE_SCORE, score.coerceAtLeast(0))
             .apply()
     }
 
@@ -399,6 +399,13 @@ object AppPreferences {
 
     fun setBottomMenuGlassEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit().putBoolean(KEY_BOTTOM_MENU_GLASS, enabled).apply()
+    }
+
+    fun usesDiffusionThreadAnimation(context: Context): Boolean =
+        preferences(context).getBoolean("thread_animation_diffusion", false)
+
+    fun setDiffusionThreadAnimation(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean("thread_animation_diffusion", enabled).apply()
     }
 
     fun isParallelBrowsingEnabled(context: Context) =

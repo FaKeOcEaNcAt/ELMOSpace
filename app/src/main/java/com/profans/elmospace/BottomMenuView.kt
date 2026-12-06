@@ -166,7 +166,9 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
                     val along = if (isSideRail) dy else dx
                     val across = if (isSideRail) dx else dy
                     val y = event.getY(index)
+                    val leftTrack = if (isSideRail) x < 0f || x >= width else y < 0f || y >= height
                     if ((along > touchSlop && along > across) ||
+                        (across > touchSlop && leftTrack) ||
                         (leavesLowerRailEmpty && y >= activeHeight(height))
                     ) {
                         dragging = true
@@ -174,7 +176,6 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
                         updateDrag(x, y)
                         return true
                     }
-                    if (across > touchSlop) resetGesture()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
@@ -192,17 +193,10 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> updateDrag(event.getX(index), event.getY(index))
             MotionEvent.ACTION_UP -> {
-                val x = event.getX(index)
-                val y = event.getY(index)
-                val target = if (leavesLowerRailEmpty) {
-                    childAt(x, y)
-                } else if (x in 0f..width.toFloat() && y in 0f..height.toFloat()) {
-                    nearestItem(axis(x, y))
-                } else {
-                    null
-                }
+                updateDrag(event.getX(index), event.getY(index))
+                val selected = candidate
                 resetGesture()
-                target?.performClick()
+                selected?.performClick()
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
         }
@@ -291,14 +285,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private fun activeHeight(height: Int): Int = (height * .60f).roundToInt()
 
     private fun updateDrag(x: Float, y: Float) {
-        if (leavesLowerRailEmpty && childAt(x, y) == null) {
-            if (candidate != null) {
-                candidate = null
-                onSelectionPreviewChanged?.invoke(null)
-                invalidate()
-            }
-            return
-        }
+        // Once a drag starts inside a button, ignore drift away from the menu's axis.
         moveSelection(axis(x, y))
     }
 
@@ -324,19 +311,29 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
 
     private fun moveSelection(x: Float) {
         val item = nearestItem(x) ?: return
-        if (candidate !== item) {
-            candidate = item
-            onSelectionPreviewChanged?.invoke(item)
+        val current = candidate
+        if (current != null && item !== current &&
+            abs(x - centerOf(current)) - abs(x - centerOf(item)) < dp(5)
+        ) {
+            return
         }
-        val center = centerOf(item)
-        val size = if (isSideRail) item.height else item.width
+        snapTo(item)
+        val highlighted = item
+        val center = centerOf(highlighted)
+        val size = if (isSideRail) highlighted.height else highlighted.width
         val delta = (x - center).coerceIn(-size / 2f, size / 2f)
-        val edge = (abs(delta) / (size / 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        val attraction = .86f * (1f - edge * edge * edge * edge)
-        selectionPosition = (center + delta * (1f - attraction)).coerceIn(
+        selectionPosition = (center + delta * .12f).coerceIn(
             minOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1))),
             maxOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1)))
         )
+        invalidate()
+    }
+
+    private fun snapTo(item: View) {
+        if (candidate === item) return
+        candidate = item
+        selectionPosition = centerOf(item)
+        onSelectionPreviewChanged?.invoke(item)
         invalidate()
     }
 

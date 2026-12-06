@@ -3,6 +3,135 @@ package com.profans.elmospace
 import org.json.JSONObject
 
 object WebInjectionScripts {
+    fun fixedCommunityHeader(mode: String): String =
+        """
+        (function() {
+            if (!document.head) return;
+            let style = document.getElementById('elmo-fixed-community-header');
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'elmo-fixed-community-header';
+                style.textContent = 'html[data-elmo-header=home] .home_main > :is(.head, .head_pc),' +
+                    'html[data-elmo-header=thread] .content:has(> #scroll-area) > .head' +
+                    '{visibility:hidden !important;pointer-events:none !important}';
+                document.head.appendChild(style);
+            }
+            if ('$mode') document.documentElement.dataset.elmoHeader = '$mode';
+            else delete document.documentElement.dataset.elmoHeader;
+        })();
+        """.trimIndent()
+
+    internal fun communityLoadSignature(kind: CommunitySkeleton, path: String, topicId: String?): String {
+        val selector = when (kind) {
+            CommunitySkeleton.HOME ->
+                ".home_main .index_con :is(.card_item, .card_item_1, .van-empty, .van-list__finished-text)"
+            CommunitySkeleton.THREAD ->
+                "#scroll-area > .card_item .card_m1 > :is(.card_tit, p), #scroll-area > .card_item .card_tit"
+            CommunitySkeleton.GUIDES -> "#intro_scroll :is(.strage_item, .empty-state, .van-empty)"
+            CommunitySkeleton.EXCHANGE -> ".content :is(.items .item .p_name, .van-empty)"
+        }
+        val expectedPath = org.json.JSONObject.quote(path)
+        val expectedTopic = org.json.JSONObject.quote(topicId.orEmpty())
+        val itemSelector = org.json.JSONObject.quote(selector)
+        val threadChecks = if (kind == CommunitySkeleton.THREAD) """
+                const root = item.closest('.content');
+                const model = root && root.__vue__ && root.__vue__.obj;
+                const loadedId = model && model.topic_id;
+                if (loadedId && String(loadedId) !== $expectedTopic) return null;
+                const article = block.querySelector('.card_m1');
+                const body = article && article.querySelector(':scope > div:not(.card_tit)');
+                if (!body || !body.getClientRects().length) return null;
+                if (!loadedId && !body.textContent.trim() &&
+                    !body.querySelector('img, video, iframe, .tp')) return null;
+                if (body.dataset.elmoMediaPrepared !== $expectedTopic) {
+                    prepareMedia(body);
+                    body.dataset.elmoMediaPrepared = $expectedTopic;
+                }
+                return 'thread-ready';
+        """.trimIndent() else """
+                return [item.textContent.trim().length, Math.round(block.getBoundingClientRect().height)].join(':');
+        """.trimIndent()
+        val mediaPlaceholders = if (kind == CommunitySkeleton.THREAD) """
+            function prepareMedia(body) {
+                const viewport = document.getElementById('scroll-area');
+                if (!viewport) return;
+                const top = Math.max(0, viewport.getBoundingClientRect().top);
+                const bottom = top + (viewport.clientHeight || window.innerHeight) * 1.5;
+                const images = body.querySelectorAll('img');
+                for (let i = 0; i < images.length && i < 24; i++) {
+                    const img = images[i];
+                    const box = img.getBoundingClientRect();
+                    if (box.top >= bottom) break;
+                    if (box.bottom < top || !img.getAttribute('src') || img.complete ||
+                        img.closest('.emoji, [class*="emoticon"]')) continue;
+                    const parent = img.parentElement;
+                    const declaredWidth = parseFloat(img.getAttribute('width') || '0');
+                    const standalone = parent && parent.children.length === 1 &&
+                        !parent.textContent.trim() && /^(P|DIV|FIGURE)$/.test(parent.tagName);
+                    if (box.height < 2 && (!standalone || (declaredWidth > 0 && declaredWidth < 48))) continue;
+                    if (!document.getElementById('elmo-thread-media-placeholders')) {
+                        const style = document.createElement('style');
+                        style.id = 'elmo-thread-media-placeholders';
+                        style.textContent = '#scroll-area img.elmo-media-pending{background:#8882;border-radius:6px}' +
+                            '#scroll-area img.elmo-media-unmeasured{width:min(100%,26em);min-height:clamp(90px,26vw,174px)}';
+                        document.head.appendChild(style);
+                    }
+                    const clear = function() {
+                        img.classList.remove('elmo-media-pending', 'elmo-media-unmeasured');
+                        img.removeEventListener('load', clear);
+                        img.removeEventListener('error', clear);
+                    };
+                    img.classList.add('elmo-media-pending');
+                    if (box.height < 2) img.classList.add('elmo-media-unmeasured');
+                    img.addEventListener('load', clear);
+                    img.addEventListener('error', clear);
+                    if (img.complete) clear();
+                }
+            }
+        """.trimIndent() else ""
+        return """
+            (function() {
+                if (location.origin !== '${WebConstants.SITE_ORIGIN}' ||
+                    location.pathname.replace(/\/$/, '') !== $expectedPath ||
+                    ($expectedTopic && new URLSearchParams(location.search).get('id') !== $expectedTopic)) return null;
+                $mediaPlaceholders
+                const item = document.querySelector($itemSelector);
+                if (!item || !item.textContent.trim() || !item.getClientRects().length) return null;
+                const block = item.closest('.card_item, .strage_item, .item') || item;
+                $threadChecks
+            })();
+            """.trimIndent()
+    }
+
+    fun threadFavoriteState(): String =
+        """
+        (function() {
+            const root = document.querySelector('.content:has(> #scroll-area)');
+            const model = root && root.__vue__ && root.__vue__.obj;
+            if (model && typeof model.is_favor !== 'undefined') return !!Number(model.is_favor);
+            return null;
+        })();
+        """.trimIndent()
+
+    internal fun clickCommunityHeader(action: CommunityBrowserSurface.Action): String {
+        val selector = when (action) {
+            CommunityBrowserSurface.Action.SEARCH -> ".home_main > :is(.head, .head_pc) .search"
+            CommunityBrowserSurface.Action.BACK -> ".content:has(> #scroll-area) > .head > img.return"
+            CommunityBrowserSurface.Action.HOME -> ".content:has(> #scroll-area) > .head > img.home"
+            CommunityBrowserSurface.Action.FAVORITE -> ".content:has(> #scroll-area) > .head > img.sc"
+            CommunityBrowserSurface.Action.SHARE -> ".content:has(> #scroll-area) > .head > img.share"
+        }
+        val quoted = org.json.JSONObject.quote(selector)
+        return """
+            (function() {
+                if (location.origin !== '${WebConstants.SITE_ORIGIN}') return false;
+                const item = document.querySelector($quoted);
+                if (!item) return false;
+                item.click();
+                return true;
+            })();
+            """.trimIndent()
+    }
     fun imagePreviewObserver(bridgeName: String): String {
         val bridgeNameLiteral = JSONObject.quote(bridgeName)
         return """
@@ -142,10 +271,26 @@ object WebInjectionScripts {
         """.trimIndent()
     }
 
-    fun hideWebNavCss(bottomClearancePx: Int = 0, opaqueHomeHeader: Boolean = false): String =
+    fun hideWebNavCss(
+        bottomClearancePx: Int = 0, opaqueHomeHeader: Boolean = false,
+        alignTabletFeedTabs: Boolean = false, nativeHeaderCssPx: Float = 0f
+    ): String =
         """
         (function() {
             const styleId = 'android-hide-web-nav-style';
+            if (!window.__elmoCreativeShortcutMotion) {
+                window.__elmoCreativeShortcutMotion = true;
+                document.addEventListener('click', function(event) {
+                    if (!['/m', '/m/'].includes(location.pathname)) return;
+                    const item = event.target.closest && event.target.closest('.nav_con1 > div');
+                    const label = item && item.querySelector('p, span');
+                    const name = label && label.textContent.replace(/\s/g, '');
+                    const bridge = window['${WebConstants.JS_BRIDGE_NAME}'];
+                    if ((name === '创作征集' || name === '创作认证') && bridge) {
+                        bridge.markHomeCreativeShortcut();
+                    }
+                }, true);
+            }
             let style = document.getElementById(styleId);
             if (!style) {
                 style = document.createElement('style');
@@ -160,13 +305,60 @@ object WebInjectionScripts {
                     : '') +
                 ($bottomClearancePx > 0
                     ? '.home_main > .main_box { padding-bottom: ${bottomClearancePx}px !important; }'
-                    : '');
+                    : '') +
+                ($alignTabletFeedTabs && $nativeHeaderCssPx > 0
+                    ? 'html[data-elmo-header=home] .home_main #tab.index_tab.tab_box {' +
+                        'width:min(100%,3.58rem) !important;max-width:100%;box-sizing:border-box}' +
+                      'html[data-elmo-header=home] .home_main #tab.index_tab.tab_box_static {margin-inline:auto}' +
+                      'html[data-elmo-header=home] .home_main #tab.index_tab.tab_box_fixed {' +
+                        'top:${nativeHeaderCssPx}px !important;left:50%;transform:translateX(-50%)}'
+                    : '') +
+                '@media (prefers-reduced-motion: no-preference) {' +
+                    '.van-popup:has(> .sign_box) { transition: opacity 210ms ease-out !important; }' +
+                '}';
             return true;
         })();
         """.trimIndent()
 
     fun removeHideWebNavCss(): String =
         "(function(){var s=document.getElementById('android-hide-web-nav-style');if(s){s.remove();}})();"
+
+    fun animatePageBack(): String =
+        """
+        (function() {
+            window.__elmoAnimatedBackPath = location.pathname;
+            if (window.__elmoReplayPageBack) return;
+            let pending;
+            let timer;
+            window.__elmoReplayPageBack = function() {
+                clearTimeout(timer);
+                const button = pending;
+                pending = null;
+                if (button && button.isConnected && location.pathname === window.__elmoAnimatedBackPath) {
+                    button.click();
+                }
+            };
+            document.addEventListener('click', function(event) {
+                if (!event.isTrusted || location.pathname !== window.__elmoAnimatedBackPath) return;
+                const button = event.target.closest && event.target.closest('.head > img.return, .head_pc > img.return');
+                const bridge = window['${WebConstants.JS_BRIDGE_NAME}'];
+                if (!button || !bridge || typeof bridge.animatePageBack !== 'function') return;
+                if (!pending) {
+                    pending = button;
+                    timer = setTimeout(window.__elmoReplayPageBack, 950);
+                    try {
+                        bridge.animatePageBack(location.href);
+                    } catch (_) {
+                        clearTimeout(timer);
+                        pending = null;
+                        return;
+                    }
+                }
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }, true);
+        })();
+        """.trimIndent()
 
     fun feedImagePreloader(preloadEnabled: Boolean, preloadScreens: Int): String =
         """

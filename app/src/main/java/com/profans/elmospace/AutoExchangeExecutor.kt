@@ -24,6 +24,9 @@ object AutoExchangeExecutor {
 
         var score = sync.score
         val reserveScore = AppPreferences.getAutoExchangeReserveScore(context)
+        if (score < reserveScore) {
+            return "自动兑换未执行：当前积分 $score 低于保留底线 $reserveScore"
+        }
         val itemById = sync.items.associateBy { it.exchangeId }
         val outcomes = mutableListOf<ExchangeOutcome>()
 
@@ -56,7 +59,7 @@ object AutoExchangeExecutor {
 
             repeat(plannedCount) {
                 if (stopReason != null) return@repeat
-                if (score - item.useScore < reserveScore) {
+                if (!ExchangeReservePolicy.canSpend(score, item.useScore, reserveScore)) {
                     stopReason = "积分不足或触及保留底线"
                     return@repeat
                 }

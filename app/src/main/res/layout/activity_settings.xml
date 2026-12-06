@@ -273,11 +273,6 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_all" />
                         <Switch android:id="@+id/communityNotificationsSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:paddingHorizontal="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/community_notifications_summary" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -313,11 +308,6 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/community_background_enabled" />
                         <Switch android:id="@+id/communityBackgroundSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:paddingHorizontal="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/community_background_summary" />
                     <View style="@style/SettingsDivider" />
                     <LinearLayout android:id="@+id/communityBackgroundIntervalRow" style="@style/SettingsRow">
                         <TextView style="@style/SettingsRowTitle" android:text="@string/community_background_interval" />
@@ -803,12 +793,6 @@
                             android:textSize="15sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/dark_mode_adaptation_notice" />
                     <View style="@style/SettingsDivider" />
                     <LinearLayout
                         android:id="@+id/accentColorRow"
@@ -1045,22 +1029,23 @@
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-                        <TextView
-                            style="@style/SettingsRowSummary"
-                            android:paddingHorizontal="16dp"
-                            android:paddingBottom="16dp"
-                            android:text="@string/tablet_menu_side_summary" />
                         <View style="@style/SettingsDivider" />
                     </LinearLayout>
                     <LinearLayout android:id="@+id/bottomMenuGlassRow" style="@style/SettingsRow">
                         <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_glass" />
                         <Switch android:id="@+id/bottomMenuGlassSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:paddingHorizontal="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/bottom_menu_glass_summary" />
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/threadAnimationRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/thread_loading_animation" />
+                        <TextView
+                            android:id="@+id/threadAnimationValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/nav_selected"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                     <View style="@style/SettingsDivider" />
                     <LinearLayout
                         android:id="@+id/parallelBrowsingRow"
@@ -1072,19 +1057,6 @@
                             android:id="@+id/parallelBrowsingSwitch"
                             style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <TextView
-                        android:id="@+id/parallelBrowsingSummary"
-                        style="@style/SettingsRowSummary"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:text="@string/parallel_browsing_summary" />
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:layout_marginTop="8dp"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/parallel_browsing_pc_layout_note" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -1115,11 +1087,6 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/bottom_menu_slide" />
                         <Switch android:id="@+id/bottomMenuSlideSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
-                    <TextView
-                        style="@style/SettingsRowSummary"
-                        android:paddingHorizontal="16dp"
-                        android:paddingBottom="16dp"
-                        android:text="@string/bottom_menu_slide_summary" />
                     <View style="@style/SettingsDivider" />
                     <LinearLayout
                         android:id="@+id/enhancedLikeRow"
@@ -1133,9 +1100,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/enhanced_like_interaction" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/enhanced_like_interaction_summary" />
                         </LinearLayout>
                         <Switch
                             android:id="@+id/enhancedLikeSwitch"
@@ -1156,9 +1120,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/like_effect_on_unlike" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/like_effect_on_unlike_summary" />
                         </LinearLayout>
                         <Switch
                             android:id="@+id/likeEffectOnUnlikeSwitch"
@@ -1199,9 +1160,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/like_effect_manager" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/like_effect_manager_summary" />
                         </LinearLayout>
                         <TextView style="@style/SettingsArrow" />
                     </LinearLayout>
@@ -1254,9 +1212,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/test_like_effect" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/test_like_effect_summary" />
                         </LinearLayout>
                         <ImageView
                             android:id="@+id/likeEffectPreviewButton"
@@ -1294,9 +1249,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/use_system_proxy" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/use_system_proxy_summary" />
                         </LinearLayout>
                         <Switch
                             android:id="@+id/useSystemProxySwitch"
@@ -1315,9 +1267,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/mobile_data_warning" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/mobile_data_warning_summary" />
                         </LinearLayout>
                         <Switch
                             android:id="@+id/mobileDataWarningSwitch"
@@ -1336,9 +1285,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/mobile_data_usage_title" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/mobile_data_usage_summary" />
                         </LinearLayout>
                         <TextView style="@style/SettingsArrow" />
                     </LinearLayout>
@@ -1355,9 +1301,6 @@
                                 style="@style/SettingsRowTitle"
                                 android:layout_width="match_parent"
                                 android:text="@string/feed_preload" />
-                            <TextView
-                                style="@style/SettingsRowSummary"
-                                android:text="@string/feed_preload_summary" />
                         </LinearLayout>
                         <Switch
                             android:id="@+id/feedPreloadSwitch"
@@ -1378,13 +1321,6 @@
                             android:textSize="17sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:padding="16dp"
-                        android:text="@string/feed_preload_notice"
-                        android:textColor="@color/nav_unselected"
-                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -1781,9 +1717,14 @@
                             android:textSize="12sp"
                             android:textStyle="bold" />
                         <TextView
+                            android:id="@+id/aboutVersionValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
+                            android:background="?android:attr/selectableItemBackground"
+                            android:gravity="center"
+                            android:minHeight="48dp"
+                            android:paddingHorizontal="4dp"
                             android:text="@string/version_display"
                             android:textColor="@color/error_text"
                             android:textSize="15sp"

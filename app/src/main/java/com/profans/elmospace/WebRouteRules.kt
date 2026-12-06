@@ -78,4 +78,15 @@ object WebRouteRules {
             uri.host.equals(TARGET_HOST, ignoreCase = true) &&
             (uri.path == "/m/threadInfo" || uri.path == "/m/threadInfo/")
 
+    private val homeShortcutPaths = setOf(
+        "/m/points", "/m/exchange", "/m/introduction", "/m/userData"
+    )
+
+    fun isHomeShortcut(uri: Uri): Boolean {
+        if (uri.scheme != "https" || !uri.host.equals(TARGET_HOST, ignoreCase = true)) return false
+        val path = uri.path.orEmpty().trimEnd('/')
+        return path in homeShortcutPaths || path == "/wikiMobile" || path.startsWith("/wikiMobile/") ||
+            (isThreadInfoUri(uri) && uri.getQueryParameter("id") in setOf("129622", "81627"))
+    }
+
 }
