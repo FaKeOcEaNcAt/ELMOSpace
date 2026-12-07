@@ -771,6 +771,7 @@ class SettingsActivity : ComponentActivity() {
         help(R.id.feedPreloadRow, R.string.feed_preload_summary)
         help(R.id.preloadScreensRow, R.string.feed_preload_notice)
         help(R.id.communityNotificationsRow, R.string.community_notifications_summary)
+        help(R.id.communityMessageDedupeRow, R.string.community_message_dedupe_help)
         help(R.id.communityReplyRow, R.string.community_reply_option_help)
         help(R.id.communityLikeRow, R.string.community_like_option_help)
         help(R.id.communityFollowRow, R.string.community_follow_option_help)
@@ -2170,6 +2171,10 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun bindCommunityNotificationSettings() {
+        val dedupe = findViewById<Switch>(R.id.communityMessageDedupeSwitch)
+        dedupe.isChecked = AppPreferences.isCommunityMessageDedupeEnabled(this)
+        dedupe.setOnCheckedChangeListener { _, checked -> AppPreferences.setCommunityMessageDedupeEnabled(this, checked) }
+        findViewById<View>(R.id.communityMessageDedupeRow).setOnClickListener { dedupe.toggle() }
         val master = findViewById<Switch>(R.id.communityNotificationsSwitch)
         val background = findViewById<Switch>(R.id.communityBackgroundSwitch)
         val backgroundRow = findViewById<View>(R.id.communityBackgroundRow)

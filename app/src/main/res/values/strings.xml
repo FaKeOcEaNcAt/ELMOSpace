@@ -288,7 +288,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.3.1 Build2612062055</string>
+    <string name="version_display">V0.3.2 Build2612071802</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -309,7 +309,7 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v046_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v047_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -361,6 +361,8 @@
     <string name="community_notifications_settings">通知管理</string>
     <string name="community_notifications_section">社区消息</string>
     <string name="community_notifications_all">全部社区通知</string>
+    <string name="community_message_dedupe">消息去重修复</string>
+    <string name="community_message_dedupe_help">只在消息列表中隐藏同一指挥官在同一时间发送的相同内容，不删除消息，不改变已读状态。关闭后会重新显示。</string>
     <string name="community_notifications_summary">总开关控制社区系统通知和应用内浮窗。登录后按设置的间隔检查新消息，首次检查不会提醒已有消息。</string>
     <string name="community_background_section">后台刷新</string>
     <string name="community_background_enabled">后台刷新社区通知</string>
@@ -414,6 +416,8 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v047_body">• 「消息」的回复、获赞、关注和通知列表支持下拉刷新，刷新后保留当前分类。\n• 「通知管理」新增「消息去重修复」，可隐藏同一指挥官在同一时间发送的相同消息，不删除记录或改变已读状态。\n• 完善游戏指南、角色攻略、常驻玩法和限时玩法合集详情的深色模式。\n• 修复深色模式下「关注」页列表末尾的背景色断层。</string>
+    <string name="changelog_v046_title">V0.3.1 Build2612062055</string>
     <string name="changelog_v046_body">• 「关于」新增「分享本 App」，可复制应用简介、GitHub 仓库和最新 APK 下载链接。\n• 「通知管理」新增独立的前台刷新间隔，可按类型开启应用内通知浮窗，点按直达对应消息分类。\n• 首页轮播图滑到最后一张后可继续左滑回到第一张，圆点随图片切换。\n• 从二级设置返回时保留一级菜单的滚动位置；「安全」和「签到模块」的功能说明可点问号查看。\n• 完善回帖输入框、附件图标、表情面板、话题详情、首页官方栏目及游戏数据的深色模式；修复消息快回被底部菜单遮挡的问题。</string>
     <string name="changelog_v045_title">V0.3.0 Build2612061541</string>
     <string name="changelog_v045_body">• 首页新增下拉刷新，拉到提示「松手刷新」后松手才会刷新。\n• 打开贴文后返回首页，可继续从原来的位置浏览。首页和贴文的页眉固定，正文就绪后先显示文字，图片在各自的位置继续加载。\n• 贴文进入动画可选择「经典」或「扩散」。优化首页快捷入口的进出过渡；平板平行浏览只保留分栏动画和加载骨架。\n• 优化底栏滑行吸附和系统手势条渐变，开启或关闭深色模式时使用淡变过渡。\n• 浏览体验设置的功能说明改为点问号查看，修复调色盘上下拖动时页面跟着滚动的问题。\n• 关于页支持点按复制版本号；官方微信入口复制公众号名称后打开微信，方便手动搜索。\n• 自动兑换可手动输入积分保留底线，余额低于底线时不执行兑换。</string>

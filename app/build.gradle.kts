@@ -31,8 +31,8 @@ android {
         applicationId = "com.profans.elmospace"
         minSdk = 28
         targetSdk = 36
-        versionCode = 38
-        versionName = "0.3.1"
+        versionCode = 39
+        versionName = "0.3.2"
         buildConfigField("byte[]", "PFSW_KEY_MASK", feedbackMask.feedbackJavaBytes())
         buildConfigField("byte[]", "PFSW_KEY_MASKED", feedbackChannelKey.mapIndexed { i, c ->
             (c.code xor feedbackMask[i].toInt()).toByte()

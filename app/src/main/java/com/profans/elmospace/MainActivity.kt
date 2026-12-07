@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
             injectEnhancedLikeInteraction(webView.url)
             syncTabletBrowsingMode()
             if (isRootUrl(webView.url)) {
+                injectMessageListDedupe()
                 injectHideWebNavCss()
                 injectFeedImagePreloader()
                 injectHomeSliderFix()
@@ -397,10 +398,14 @@ class MainActivity : ComponentActivity() {
     private fun bindViews() {
         webView = findViewById(R.id.webView)
         homePullRefresh = findViewById<HomePullRefreshLayout>(R.id.homePullRefresh).apply {
-            canRefresh = ::canPullRefreshHome
+            canRefresh = ::canPullRefreshRootTab
             onRefresh = {
-                mainPageLoading = true
-                webView.reload()
+                if (selectedTab == TAB_MESSAGES) {
+                    webView.evaluateJavascript(WebInjectionScripts.refreshMessageCategory(), null)
+                } else {
+                    mainPageLoading = true
+                    webView.reload()
+                }
             }
         }
         communityNotifications = CommunityNotificationMonitor(this, webView, communityBanner::enqueue)
@@ -454,8 +459,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun canPullRefreshHome(): Boolean = selectedTab == TAB_HOME &&
+    private fun supportsPullRefresh() = selectedTab == TAB_HOME || selectedTab == TAB_MESSAGES
+
+    private fun canPullRefreshRootTab(): Boolean = supportsPullRefresh() &&
         pendingRootTab == null && !imagePreviewVisible && !mainPageLoading &&
+        (selectedTab != TAB_MESSAGES || (!messageReplyOverlayVisible && pendingMessageType == null)) &&
         !pageHasMainFrameError && !tabletParallelBrowser.isFullscreenDetail && isRootUrl(webView.url)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -761,6 +769,7 @@ class MainActivity : ComponentActivity() {
             }
 
             if (isRootUrl(url)) {
+                injectMessageListDedupe()
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
                 injectFeedImagePreloader()
@@ -798,6 +807,7 @@ class MainActivity : ComponentActivity() {
             }
             syncAnimatedPageBack(url)
             if (isRootUrl(url)) {
+                injectMessageListDedupe()
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
                 injectFeedImagePreloader()
@@ -1341,7 +1351,7 @@ class MainActivity : ComponentActivity() {
         syncPublishExitSelection(url)
         communitySurface.sync(url, homeSelected = selectedTab == TAB_HOME, imagePreview = imagePreviewVisible)
         val visibility = bottomMenuVisibility(url)
-        if (visibility != View.VISIBLE || selectedTab != TAB_HOME) homePullRefresh.cancelPull()
+        if (visibility != View.VISIBLE || !supportsPullRefresh()) homePullRefresh.cancelPull()
         setBottomMenuVisibility(visibility)
     }
 
@@ -1419,6 +1429,14 @@ class MainActivity : ComponentActivity() {
         if (!isInternalMobileUri(Uri.parse(targetWebView.url ?: return))) return
         targetWebView.evaluateJavascript(
             WebInjectionScripts.imagePreviewObserver(JS_BRIDGE_NAME, observeMessageReply = targetWebView === webView),
+            null
+        )
+    }
+
+    private fun injectMessageListDedupe() {
+        if (!isRootUrl(webView.url)) return
+        webView.evaluateJavascript(
+            WebInjectionScripts.messageListDedupe(AppPreferences.isCommunityMessageDedupeEnabled(this)),
             null
         )
     }
@@ -2051,6 +2069,7 @@ class MainActivity : ComponentActivity() {
                 style.id = styleId;
                 style.textContent = `
                     :root { color-scheme: dark !important; }
+                    ${WebDarkThemeStyles.PALETTE}
                     html, body, #app, .main, .home_main, .main_box, .content,
                     .index_con, [class$="_main"], [class$="_con"], [class$="_content"] {
                         background-color: #101214 !important;
@@ -2813,6 +2832,9 @@ class MainActivity : ComponentActivity() {
                 }
                 if (/^\/m\/?$/.test(location.pathname)) {
                     style.textContent += `
+                        .home_main:has(> .nav > div:nth-child(2).ac, > .pc_nav > div:nth-of-type(2).ac) > .main_box {
+                            background-color: #101214 !important;
+                        }
                         .content .list_1:has(> .tab-list) {
                             background-color: #1a1d20 !important;
                         }
@@ -2887,6 +2909,9 @@ class MainActivity : ComponentActivity() {
                             filter: brightness(.86) !important;
                         }
                     `;
+                }
+                if (/^\/m\/collectionList\/?$/.test(location.pathname)) {
+                    style.textContent += `${WebDarkThemeStyles.GUIDE_COLLECTION}`;
                 }
                 if (/^\/m\/introduction\/?$/.test(location.pathname)) {
                     style.textContent += `
@@ -3328,7 +3353,10 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (!isRootUrl(webView.url) || messageReplyOverlayVisible == visible) return@runOnUiThread
                 messageReplyOverlayVisible = visible
-                if (selectedTab == TAB_MESSAGES) setBottomMenuVisibility(bottomMenuVisibility(webView.url))
+                if (selectedTab == TAB_MESSAGES) {
+                    if (visible) homePullRefresh.cancelPull()
+                    setBottomMenuVisibility(bottomMenuVisibility(webView.url))
+                }
             }
         }
 

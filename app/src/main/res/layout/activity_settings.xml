@@ -273,6 +273,11 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/community_notifications_all" />
                         <Switch android:id="@+id/communityNotificationsSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityMessageDedupeRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_message_dedupe" />
+                        <Switch android:id="@+id/communityMessageDedupeSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

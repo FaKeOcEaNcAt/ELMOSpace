@@ -17,6 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 object AppPreferences {
     private const val FILE_NAME = "app_settings"
     private const val KEY_COMMUNITY_NOTIFICATIONS = "community_notifications"
+    private const val KEY_COMMUNITY_MESSAGE_DEDUPE = "community_message_dedupe"
     private const val KEY_COMMUNITY_BACKGROUND = "community_background"
     private const val KEY_COMMUNITY_INTERVAL = "community_background_minutes"
     private const val KEY_COMMUNITY_FOREGROUND = "community_foreground"
@@ -333,6 +334,13 @@ object AppPreferences {
 
     fun areCommunityNotificationsEnabled(context: Context) =
         preferences(context).getBoolean(KEY_COMMUNITY_NOTIFICATIONS, false)
+
+    fun isCommunityMessageDedupeEnabled(context: Context) =
+        preferences(context).getBoolean(KEY_COMMUNITY_MESSAGE_DEDUPE, false)
+
+    fun setCommunityMessageDedupeEnabled(context: Context, enabled: Boolean) {
+        preferences(context).edit().putBoolean(KEY_COMMUNITY_MESSAGE_DEDUPE, enabled).apply()
+    }
 
     fun isCommunityBackgroundEnabled(context: Context) =
         preferences(context).getBoolean(KEY_COMMUNITY_BACKGROUND, false)

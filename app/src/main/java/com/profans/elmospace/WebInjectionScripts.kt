@@ -152,7 +152,7 @@ object WebInjectionScripts {
                 }
                 if ($observeMessageReply) {
                     const root = location.pathname === '/m' || location.pathname === '/m/';
-                    const replyPopups = '.van-popup:is(.all-replies-popup, .comment-compose-popup, :has(> .emoji_types))';
+                    const replyPopups = '.van-popup:is(.all-replies-popup, .comment-compose-popup, :has(> .emoji_types, > .show_message))';
                     const anyVisible = root && Array.from(document.querySelectorAll(replyPopups)).some(
                         (popup) => popup.getClientRects().length > 0 && getComputedStyle(popup).visibility === 'visible'
                     );
@@ -174,6 +174,125 @@ object WebInjectionScripts {
         })();
         """.trimIndent()
     }
+
+    fun messageListDedupe(enabled: Boolean): String =
+        """
+        (function() {
+            const current = window.__elmoMessageListDedupe;
+            if (!$enabled) {
+                if (current) current.stop();
+                return false;
+            }
+            if (current) { current.schedule(); return true; }
+            if (!document.head || !document.documentElement) return false;
+
+            const marker = 'data-elmo-duplicate-message';
+            const stylesheet = document.createElement('style');
+            stylesheet.textContent = '.message_item[' + marker + '] { display: none !important; }';
+            document.head.appendChild(stylesheet);
+            let hidden = new Set();
+            let frame = 0;
+
+            const textOf = (value) => String(value ?? '').replace(/\r\n?/g, '\n').trim();
+            const avatarOf = (value) => {
+                if (!value) return '';
+                try {
+                    const url = new URL(value, location.href);
+                    if (!['https:', 'http:'].includes(url.protocol) ||
+                        /(?:^|[\/._-])(?:default|placeholder|anonymous)(?:[\/._-]|$)/i.test(url.pathname)) return '';
+                    return url.href;
+                } catch (_) { return ''; }
+            };
+            const senderOf = (item) => {
+                const id = String(item?.user_id ?? '');
+                return /^[1-9][0-9]*$/.test(id) ? id : '';
+            };
+            const contentOf = (item) => {
+                const raw = typeof item?.content === 'string' ? textOf(item.content) : '';
+                if (!raw) return '';
+                if (!/[<&]/.test(raw)) return JSON.stringify([raw, []]);
+                const template = document.createElement('template');
+                try { template.innerHTML = raw; } catch (_) { return raw; }
+                const content = template.content;
+                const media = Array.from(content.querySelectorAll('img, video, audio, iframe, source, object, embed, a[href]'))
+                    .map((node) => [node.localName, node.getAttribute('src'), node.getAttribute('data'), node.getAttribute('href'),
+                        node.getAttribute('srcset'), node.getAttribute('poster')]);
+                return JSON.stringify([textOf(content.textContent), media]);
+            };
+
+            const scan = () => {
+                frame = 0;
+                const duplicates = new Set();
+                if (location.pathname === '/m' || location.pathname === '/m/') {
+                    for (const list of document.querySelectorAll('.content > .van-list')) {
+                        const model = list.parentElement.__vue__?.list;
+                        const rows = Array.from(list.querySelectorAll('.message_item'))
+                            .filter((row) => row.closest('.van-list') === list);
+                        const aligned = Array.isArray(model) && model.length === rows.length;
+                        const groups = new Map();
+                        rows.forEach((row, i) => {
+                            const title = textOf(row.querySelector('.message > :first-child')?.textContent);
+                            const time = textOf(row.querySelector(':scope > p')?.textContent);
+                            const previewNode = row.querySelector('.message > .me_con');
+                            const preview = textOf(previewNode?.textContent);
+                            if (!title || !time || (previewNode && !preview)) return;
+                            const img = row.querySelector(':scope > .van-image img');
+                            const renderedAvatar = avatarOf(img?.getAttribute('src'));
+                            const candidate = aligned ? model[i] : null;
+                            const modelAvatar = avatarOf(candidate?.avatar_url);
+                            const item = candidate && textOf(candidate.title) === title && textOf(candidate.log_time) === time &&
+                                (!previewNode || textOf(candidate.content_preview) === preview) &&
+                                (!renderedAvatar || !modelAvatar || renderedAvatar === modelAvatar) ? candidate : null;
+                            if (!previewNode && !item) return;
+                            const sender = senderOf(item);
+                            const avatar = renderedAvatar || (item && modelAvatar) || '';
+                            if (!sender && !avatar) return;
+
+                            const key = JSON.stringify([title, time, preview]);
+                            const peers = groups.get(key) || [];
+                            const target = !previewNode && item
+                                ? JSON.stringify([item.topic_id ?? '', item.comment_id ?? '']) : '';
+                            const signature = peers.length ? contentOf(item) : null;
+                            const match = peers.find((peer) => {
+                                if (sender && peer.sender ? sender !== peer.sender : !avatar || avatar !== peer.avatar) return false;
+                                if (target && peer.target && target !== peer.target) return false;
+                                peer.signature ??= contentOf(peer.item);
+                                return !signature || !peer.signature || signature === peer.signature;
+                            });
+                            if (match) {
+                                duplicates.add(row);
+                                match.sender ||= sender;
+                                match.avatar ||= avatar;
+                                match.signature ||= signature;
+                            } else {
+                                peers.push({ sender, avatar, target, signature, item });
+                                groups.set(key, peers);
+                            }
+                        });
+                    }
+                }
+                for (const row of hidden) if (!duplicates.has(row)) row.removeAttribute(marker);
+                for (const row of duplicates) if (!hidden.has(row)) row.setAttribute(marker, '');
+                hidden = duplicates;
+            };
+            const schedule = () => { if (!frame) frame = requestAnimationFrame(scan); };
+            const observer = new MutationObserver(schedule);
+            observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true,
+                attributes: true, attributeFilter: ['src'] });
+            window.__elmoMessageListDedupe = {
+                schedule,
+                stop() {
+                    observer.disconnect();
+                    if (frame) cancelAnimationFrame(frame);
+                    for (const row of hidden) row.removeAttribute(marker);
+                    stylesheet.remove();
+                    delete window.__elmoMessageListDedupe;
+                }
+            };
+            schedule();
+            return true;
+        })();
+        """.trimIndent()
 
     fun nativeSettingsShortcut(bridgeName: String): String {
         val bridgeNameLiteral = JSONObject.quote(bridgeName)
@@ -652,6 +771,25 @@ object WebInjectionScripts {
             if (!item) return false;
             item.click();
             return true;
+        })();
+        """.trimIndent()
+
+    fun refreshMessageCategory(): String =
+        """
+        (function() {
+            if (location.pathname !== '/m' && location.pathname !== '/m/') return false;
+            if (window.scrollY > 0) return false;
+            for (const nav of document.querySelectorAll('.content > .nav')) {
+                if (!nav.getClientRects().length || !nav.querySelector(':scope > .nav_item_c')) continue;
+                const vm = nav.parentElement.__vue__;
+                if (!vm || ![1, 2, 3, 4].includes(Number(vm.json?.type)) || !Array.isArray(vm.list) ||
+                    typeof vm.scrollToTop !== 'function' || typeof vm.getUnreadNum !== 'function') continue;
+                if (vm.ajaxFlag) return false;
+                vm.scrollToTop();
+                vm.getUnreadNum();
+                return true;
+            }
+            return false;
         })();
         """.trimIndent()
 

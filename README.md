@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.3.1-Build2612062055`
+当前版本：`V0.3.2-Build2612071802`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1/ElmoSpace-Beta-V0.3.1-Build2612062055.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2/ElmoSpace-Beta-V0.3.2-Build2612071802.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.3.1-Build2612062055.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.1/ElmoSpace-Beta-V0.3.1-Build2612062055.apk)
+[ElmoSpace-Beta-V0.3.2-Build2612071802.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2/ElmoSpace-Beta-V0.3.2-Build2612071802.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,15 +58,13 @@
 
 ## 当前测试版更新重点
 
-`V0.3.1-Build2612062055` 主要包含以下调整：
+`V0.3.2-Build2612071802` 主要包含以下调整：
 
-- 首页新增下拉刷新，拉到提示「松手刷新」后松手才会刷新。
-- 打开贴文后返回首页，可继续从原来的位置浏览。首页和贴文的页眉固定，正文就绪后先显示文字，图片在各自的位置继续加载。
-- 贴文进入动画可选择「经典」或「扩散」。优化首页快捷入口的进出过渡；平板平行浏览只保留分栏动画和加载骨架。
-- 优化底栏滑行吸附和系统手势条渐变，开启或关闭深色模式时使用淡变过渡。
-- 浏览体验设置的功能说明改为点问号查看，修复调色盘上下拖动时页面跟着滚动的问题。
-- 关于页支持点按复制版本号；官方微信入口复制公众号名称后打开微信，方便手动搜索。
-- 自动兑换可手动输入积分保留底线，余额低于底线时不执行兑换。
+- 「关于」新增「分享本 App」，可复制应用简介、GitHub 仓库和最新 APK 下载链接。
+- 「通知管理」新增独立的前台刷新间隔，可按类型开启应用内通知浮窗，点按直达对应消息分类。
+- 首页轮播图滑到最后一张后可继续左滑回到第一张，圆点随图片切换。
+- 从二级设置返回时保留一级菜单的滚动位置；「安全」和「签到模块」的功能说明可点问号查看。
+- 完善回帖输入框、附件图标、表情面板、话题详情、首页官方栏目及游戏数据的深色模式；修复消息快回被底部菜单遮挡的问题。
 
 ## 隐私说明
 
