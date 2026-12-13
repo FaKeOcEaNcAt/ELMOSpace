@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.view.Gravity
@@ -34,19 +35,21 @@ internal class TabletParallelBrowserController(
     private val isActive: () -> Boolean,
     private val onSpaceChanged: () -> Unit,
     private val onDetailVisibilityChanged: () -> Unit,
+    private val onDetailWorkChanged: () -> Unit,
     private val configureWebViewSettings: (WebView) -> Unit,
     private val onDetailToolbarAction: (WebView, CommunityBrowserSurface.Action) -> Unit,
     private val createDetailWebViewClient: () -> WebViewClient,
     private val createDetailWebChromeClient: () -> WebChromeClient,
-    private val createBridge: () -> Any
+    private val createBridge: (WebView) -> Any
 ) {
-    private var columns: LinearLayout? = null
+    private var columns: FrameLayout? = null
+    private var masterPane: FrameLayout? = null
     private var divider: View? = null
     private var detailPane: FrameLayout? = null
-    private var detailContentView: FrameLayout? = null
     private var detailErrorOverlay: View? = null
     private var detailSurface: CommunityBrowserSurface? = null
     private var threadLoadTiming: ThreadLoadTiming? = null
+    private var pendingPresentationTiming: ThreadLoadTiming? = null
     private var fullscreen = false
     private var fullscreenEntrySlide = true
     private var fullscreenExitSlide = true
@@ -55,13 +58,21 @@ internal class TabletParallelBrowserController(
     private var loadingUrl: String? = null
     private var failedUrl: String? = null
     private var openingEntry = false
+    private var suspendedForNotification = false
+    private var detailReady = false
     private var hadSpace = false
     private var splitFraction = 0f
     private var wantsDetailOpen = false
     private var paneAnimator: ValueAnimator? = null
+    private val masterClip = Rect()
+    private var currentSplitGeometry: TabletPaneGeometry? = null
     var detailWebView: WebView? = null
         private set
     val isFullscreenDetail: Boolean get() = fullscreen && detailWebView != null
+    val hasSuspendedSplit: Boolean get() = suspendedForNotification
+    val hasVisibleSplit: Boolean get() = detailWebView != null && !fullscreen && !suspendedForNotification
+    val allowsMasterPreload: Boolean get() = detailWebView == null ||
+        (hasVisibleSplit && wantsDetailOpen && paneAnimator == null && splitFraction == 1f && detailReady)
 
     private val layoutChangeListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         val hasSpace = hasMeasuredSpace()
@@ -83,7 +94,7 @@ internal class TabletParallelBrowserController(
         contentFrame.width - contentFrame.paddingLeft - contentFrame.paddingRight >=
             MIN_SPLIT_CONTENT_DP.dp()
 
-    private fun ensureColumns(): LinearLayout {
+    private fun ensureColumns(): FrameLayout {
         columns?.let { return it }
         val masterPane = FrameLayout(context)
         listOf(masterSurface, progressBar, errorOverlay).forEach { view ->
@@ -91,20 +102,19 @@ internal class TabletParallelBrowserController(
             contentFrame.removeView(view)
             masterPane.addView(view, params)
         }
-        val split = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            val masterWeight = masterWidthPercent.toFloat()
-            addView(masterPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, masterWeight))
+        val split = FrameLayout(context).apply {
+            addView(masterPane, FrameLayout.LayoutParams(-1, -1, Gravity.LEFT))
         }
         val separator = View(context).apply {
             setBackgroundColor(ContextCompat.getColor(context, R.color.nav_divider))
-            visibility = View.GONE
+            visibility = View.INVISIBLE
         }
-        split.addView(separator, LinearLayout.LayoutParams(1.dp(), ViewGroup.LayoutParams.MATCH_PARENT))
+        split.addView(separator, FrameLayout.LayoutParams(1.dp(), -1, Gravity.RIGHT))
         contentFrame.addView(split, 0, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         columns = split
+        this.masterPane = masterPane
         divider = separator
         return split
     }
@@ -151,6 +161,9 @@ internal class TabletParallelBrowserController(
         val surface = CommunityBrowserSurface(context, detailWeb, detailWeb) {
             onDetailToolbarAction(detailWeb, it)
         }
+        surface.onPageReady = { url ->
+            if (detailWeb === detailWebView && url == detailWeb.url) setDetailReady(true)
+        }
         detailContent.addView(surface, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -164,7 +177,7 @@ internal class TabletParallelBrowserController(
         CookieManager.getInstance().setAcceptThirdPartyCookies(detailWeb, true)
         detailWeb.webViewClient = createDetailWebViewClient()
         detailWeb.webChromeClient = createDetailWebChromeClient()
-        detailWeb.addJavascriptInterface(createBridge(), bridgeName)
+        detailWeb.addJavascriptInterface(createBridge(detailWeb), bridgeName)
 
         // Clip the fixed-width detail viewport so opening does not reflow the post every frame.
         val pane = object : FrameLayout(context) {
@@ -174,17 +187,16 @@ internal class TabletParallelBrowserController(
             clipChildren = true
             isClickable = fullScreen
             addView(detailContent, FrameLayout.LayoutParams(
-                if (fullScreen) ViewGroup.LayoutParams.MATCH_PARENT else 0,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START
             ))
         }
         if (split == null) {
             contentFrame.addView(pane, FrameLayout.LayoutParams(-1, -1))
         } else {
-            split.addView(pane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+            split.addView(pane, FrameLayout.LayoutParams(0, -1, Gravity.RIGHT))
         }
         detailPane = pane
-        detailContentView = detailContent
         detailWebView = detailWeb
         detailErrorOverlay = errorOverlay
         detailSurface = surface
@@ -199,6 +211,7 @@ internal class TabletParallelBrowserController(
         immediateOpen: Boolean = false, tappedAt: Long = SystemClock.uptimeMillis()
     ): Boolean {
         if (!fullScreen && !isActive()) return false
+        if (suspendedForNotification) closeAndDestroy()
         if (detailPane != null && fullscreen != fullScreen) closeAndDestroy()
         fullscreenEntrySlide = slideIn
         fullscreenExitSlide = slideOut
@@ -206,6 +219,7 @@ internal class TabletParallelBrowserController(
         timing.mark(ThreadLoadTiming.Stage.SETUP_STARTED)
         setupIfNeeded(fullScreen, timing)
         val detailWeb = detailWebView ?: return false
+        setDetailReady(false)
         entryTopicId = Uri.parse(url).getQueryParameter("id")
         openingEntry = true
         loadingUrl = url
@@ -213,6 +227,7 @@ internal class TabletParallelBrowserController(
         detailErrorOverlay?.visibility = View.GONE
         syncDetailSurface(url)
         threadLoadTiming = timing
+        pendingPresentationTiming = timing
         detailSurface?.timeThreadLoad(timing)
 
         masterWebView.animate().cancel()
@@ -229,8 +244,37 @@ internal class TabletParallelBrowserController(
                 animatePaneTo(1f)
             }
         }
+        schedulePresentationTiming()
         timing.mark(ThreadLoadTiming.Stage.LOAD_REQUESTED)
         detailWeb.loadUrl(url)
+        return true
+    }
+
+    fun suspendSplitForNotification(): Boolean {
+        if (suspendedForNotification) return true
+        if (!hasVisibleSplit || !wantsDetailOpen) return false
+        cancelPaneAnimation()
+        suspendedForNotification = true
+        detailPane?.visibility = View.INVISIBLE
+        detailWebView?.clearFocus()
+        resetMasterGeometry()
+        divider?.visibility = View.INVISIBLE
+        onDetailVisibilityChanged()
+        return true
+    }
+
+    fun resumeNotificationSplit(): Boolean {
+        if (!suspendedForNotification) return false
+        if (!isActive()) {
+            close(animate = false)
+            return false
+        }
+        suspendedForNotification = false
+        splitFraction = 0f
+        detailPane?.visibility = View.VISIBLE
+        animatePaneTo(1f)
+        detailSurface?.checkAfterDocumentUpdate()
+        onDetailVisibilityChanged()
         return true
     }
 
@@ -247,7 +291,7 @@ internal class TabletParallelBrowserController(
 
     fun close(animate: Boolean = true) {
         if (!isDetailVisible()) return
-        if (!animate || (!fullscreen && !isActive())) {
+        if (!animate || suspendedForNotification || (!fullscreen && !isActive())) {
             finishClosingPane()
         } else if (wantsDetailOpen) {
             wantsDetailOpen = false
@@ -265,7 +309,7 @@ internal class TabletParallelBrowserController(
     }
 
     fun handleBack(shouldCloseForUri: (android.net.Uri?) -> Boolean): Boolean {
-        if (!isDetailVisible()) return false
+        if (!isDetailVisible() || suspendedForNotification) return false
         if (!wantsDetailOpen) return true
         val detailWeb = detailWebView ?: return false
         if (detailImagePreview) {
@@ -293,25 +337,29 @@ internal class TabletParallelBrowserController(
 
     private fun closeAndDestroy() {
         cancelPaneAnimation()
-        if (!fullscreen) masterSurface.setTabletViewportWidth(null)
+        resetMasterGeometry()
         val pane = detailPane
         val detailWeb = detailWebView
+        detailSurface?.dispose()
         detailPane = null
-        detailContentView = null
         detailWebView = null
         detailErrorOverlay = null
         detailSurface = null
         threadLoadTiming = null
+        pendingPresentationTiming = null
         fullscreen = false
         detailImagePreview = false
         entryTopicId = null
         loadingUrl = null
         failedUrl = null
         openingEntry = false
+        suspendedForNotification = false
+        detailReady = false
+        currentSplitGeometry = null
         splitFraction = 0f
         wantsDetailOpen = false
         if (pane != null) (pane.parent as? ViewGroup)?.removeView(pane)
-        divider?.visibility = View.GONE
+        divider?.visibility = View.INVISIBLE
         detailWeb?.let {
             it.stopLoading()
             it.removeJavascriptInterface(bridgeName)
@@ -328,25 +376,32 @@ internal class TabletParallelBrowserController(
             splitFraction = target
             updatePaneGeometry()
             if (target == 0f) finishClosingPane()
+            else onDetailWorkChanged()
             return
         }
         updatePaneGeometry()
         paneAnimator = ValueAnimator.ofFloat(splitFraction, target).apply {
-            duration = (PANE_DURATION_MS * remaining).roundToInt().coerceAtLeast(90).toLong()
-            interpolator = PathInterpolator(.24f, .46f, .28f, 1f)
+            duration = ((if (fullscreen) FULLSCREEN_DURATION_MS else PANE_DURATION_MS) * remaining)
+                .roundToInt().coerceAtLeast(75).toLong()
+            interpolator = if (fullscreen || target == 1f) enterCurve else exitCurve
             addUpdateListener { animation ->
                 splitFraction = animation.animatedValue as Float
-                updatePaneGeometry()
+                applyPaneMotion()
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (paneAnimator !== animation) return
                     paneAnimator = null
                     if (target == 0f && !wantsDetailOpen) finishClosingPane()
+                    else {
+                        updatePaneGeometry()
+                        onDetailWorkChanged()
+                    }
                 }
             })
         }
         paneAnimator?.start()
+        onDetailWorkChanged()
     }
 
     private fun cancelPaneAnimation() {
@@ -359,42 +414,99 @@ internal class TabletParallelBrowserController(
 
     private fun updatePaneGeometry() {
         val pane = detailPane ?: return
-        val detailContent = detailContentView ?: return
-        val available = contentFrame.width - contentFrame.paddingLeft - contentFrame.paddingRight
+        if (suspendedForNotification) return
+        if (!fullscreen) {
+            val geometry = TabletPaneGeometry(availableWidth(), 1.dp(), masterWidthPercent)
+            currentSplitGeometry = geometry
+            masterPane?.let { setWidth(it, if (splitSettled()) geometry.masterWidth else ViewGroup.LayoutParams.MATCH_PARENT) }
+            setWidth(pane, geometry.detailWidth)
+            divider?.let { view ->
+                val params = view.layoutParams as FrameLayout.LayoutParams
+                if (params.rightMargin != geometry.detailWidth) {
+                    params.rightMargin = geometry.detailWidth
+                    view.layoutParams = params
+                }
+                view.visibility = if (wantsDetailOpen || splitFraction > 0f) View.VISIBLE else View.INVISIBLE
+            }
+        }
+        applyPaneMotion()
+    }
+
+    private fun applyPaneMotion() {
+        val pane = detailPane ?: return
+        if (suspendedForNotification) return
+        schedulePresentationTiming()
         if (fullscreen) {
             val slide = if (wantsDetailOpen) fullscreenEntrySlide else fullscreenExitSlide
             detailSurface?.setBodyMotion(
-                offset = if (slide) available * (1f - splitFraction) else 0f,
+                offset = if (slide) availableWidth() * (1f - splitFraction) else 0f,
                 opacity = if (slide) 1f else splitFraction
             )
             detailErrorOverlay?.alpha = splitFraction
             return
         }
-        val separatorWidth = 1.dp()
-        val fullWidth = ((available - separatorWidth).coerceAtLeast(0) *
-            (100 - masterWidthPercent) / 100f).roundToInt()
-        val masterWidth = if (wantsDetailOpen) available - separatorWidth - fullWidth else available
-        // Use the destination viewport throughout the animation; only its visible frame changes.
-        if (masterWidth > 0) masterSurface.setTabletViewportWidth(masterWidth)
-        val viewportParams = detailContent.layoutParams as FrameLayout.LayoutParams
-        if (viewportParams.width != fullWidth) {
-            viewportParams.width = fullWidth
-            detailContent.layoutParams = viewportParams
+        val geometry = currentSplitGeometry ?: return
+        val boundary = geometry.boundary(splitFraction)
+        val offset = (boundary - geometry.masterWidth).toFloat()
+        pane.translationX = offset
+        divider?.translationX = offset
+        // Clip to the same moving edge as the divider without resizing the WebView each frame.
+        if (splitSettled()) {
+            masterPane?.clipBounds = null
+            setMasterContentShift(0f)
+        } else {
+            masterClip.set(0, 0, boundary, contentFrame.height)
+            masterPane?.clipBounds = masterClip
+            setMasterContentShift((boundary - availableWidth()) / 2f)
         }
-        val visibleWidth = (fullWidth * splitFraction).roundToInt()
-        val paneParams = pane.layoutParams as LinearLayout.LayoutParams
-        if (paneParams.width != visibleWidth) {
-            paneParams.width = visibleWidth
-            pane.layoutParams = paneParams
+    }
+
+    private fun schedulePresentationTiming() {
+        val pane = detailPane ?: return
+        val timing = pendingPresentationTiming ?: return
+        if (!wantsDetailOpen || splitFraction <= 0f) return
+        pendingPresentationTiming = null
+        pane.doOnPreDraw {
+            if (pane === detailPane && timing === threadLoadTiming && wantsDetailOpen) {
+                timing.mark(ThreadLoadTiming.Stage.PANE_FIRST_PREDRAW)
+            }
         }
-        divider?.let { separator ->
-            val visibility = if (visibleWidth == 0) View.GONE else View.VISIBLE
-            if (separator.visibility != visibility) separator.visibility = visibility
+    }
+
+    private fun availableWidth() = (contentFrame.width - contentFrame.paddingLeft - contentFrame.paddingRight).coerceAtLeast(0)
+
+    private fun splitSettled() = splitFraction == 1f && wantsDetailOpen && paneAnimator == null
+
+    private fun setMasterContentShift(x: Float) {
+        masterSurface.translationX = x
+        progressBar.translationX = x
+        errorOverlay.translationX = x
+    }
+
+    private fun resetMasterGeometry() {
+        masterPane?.let {
+            it.clipBounds = null
+            setWidth(it, ViewGroup.LayoutParams.MATCH_PARENT)
+            setMasterContentShift(0f)
         }
+    }
+
+    private fun setDetailReady(ready: Boolean) {
+        if (detailReady == ready) return
+        detailReady = ready
+        onDetailWorkChanged()
+    }
+
+    private fun setWidth(view: View, width: Int) {
+        val params = view.layoutParams
+        if (params.width == width) return
+        params.width = width
+        view.layoutParams = params
     }
 
     fun onLoadStarted(view: WebView, url: String) {
         if (view !== detailWebView || url == "about:blank") return
+        setDetailReady(false)
         loadingUrl = url
         failedUrl = null
         detailImagePreview = false
@@ -403,12 +515,16 @@ internal class TabletParallelBrowserController(
     }
 
     fun onLoadCommitted(view: WebView, url: String) {
-        if (view !== detailWebView) return
+        if (view !== detailWebView || view.url != url) return
+        val uri = Uri.parse(url)
+        if (loadingUrl != url) {
+            loadingUrl = url
+            setDetailReady(!WebRouteRules.isThreadInfoUri(uri))
+        }
         syncDetailSurface(url)
         detailSurface?.applyWebHeader()
         detailSurface?.checkAfterDocumentUpdate()
         if (!openingEntry) return
-        val uri = Uri.parse(url)
         if (WebRouteRules.isThreadInfoUri(uri) && uri.getQueryParameter("id") == entryTopicId) {
             openingEntry = false
         }
@@ -424,14 +540,21 @@ internal class TabletParallelBrowserController(
         onLoadCommitted(view, url)
     }
 
+    fun onDocumentFinished(view: WebView, url: String) {
+        if (view === detailWebView && view.url == url && !WebRouteRules.isThreadInfoUri(Uri.parse(url))) {
+            setDetailReady(true)
+        }
+    }
+
     fun showLoadError(view: WebView, url: String?) {
         if (view !== detailWebView || url.isNullOrBlank() ||
             (url != loadingUrl && url != view.url)
         ) return
         failedUrl = url
         threadLoadTiming?.finish(ThreadLoadTiming.Result.NAVIGATION_ERROR)
-        detailSurface?.cancelLoading()
+        detailSurface?.cancelLoading(reset = true)
         detailErrorOverlay?.visibility = View.VISIBLE
+        setDetailReady(true)
     }
 
     fun setImagePreview(visible: Boolean) {
@@ -465,6 +588,9 @@ internal class TabletParallelBrowserController(
 
     private companion object {
         private const val MIN_SPLIT_CONTENT_DP = 680
-        private const val PANE_DURATION_MS = 320
+        private const val PANE_DURATION_MS = 260
+        private const val FULLSCREEN_DURATION_MS = 220
+        private val enterCurve = PathInterpolator(.2f, .65f, .32f, 1f)
+        private val exitCurve = PathInterpolator(.68f, 0f, .8f, .35f)
     }
 }

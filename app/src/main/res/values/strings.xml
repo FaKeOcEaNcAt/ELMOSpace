@@ -246,12 +246,22 @@
     <string name="preload_screen_value">%1$d 屏</string>
     <string name="feed_preload_notice">屏数表示在当前可见区域下方，提前加载多少个屏幕高度范围内的信息流图片。默认 1 屏，最多 10 屏；屏数越高，图片出现会更及时，但会消耗更多网络流量并增加缓存占用。</string>
     <string name="dark_mode">深色模式</string>
+    <string name="post_image_dimming">图片降暗色遮罩强度</string>
+    <string name="post_image_dimming_help">仅在深色模式下调整贴文图片的亮度。0 不降暗，100 降低 90% 的亮度。查看大图时可以临时关闭当前图片的护眼遮罩。</string>
+    <string name="post_image_dimming_min">0</string>
+    <string name="post_image_dimming_max">100</string>
+    <string name="image_eye_mask_disable">关闭护眼遮罩</string>
+    <string name="image_eye_mask_restore">恢复护眼遮罩</string>
     <string name="dark_mode_adaptation_notice">当前由于个人能力有限，没有精力适配所有界面的深色模式，且部分素材为图片，若直接下载修改，可能会涉及到素材侵权（虽然散爆可能根本就看不到这个APP的传播，但是作为玩家也要遵守社区规定，所以涉及到图片素材的模块不会提供深色模式补丁），目前只适配了全部一级菜单和部分二级菜单，后期有能力再跟进适配更多界面。</string>
     <string name="dark_mode_follow_system">跟随系统</string>
     <string name="dark_mode_on">开启</string>
     <string name="dark_mode_off">关闭</string>
     <string name="settings_browsing_section">浏览</string>
     <string name="parallel_browsing">平行浏览</string>
+    <string name="home_feed_retention">主页保持时间</string>
+    <string name="home_feed_retention_zero">0 分钟（每次刷新）</string>
+    <string name="home_feed_retention_minutes">%1$d 分钟</string>
+    <string name="home_feed_retention_help">从主页进入其他界面后，在设定时间内返回会保留原有帖子流和浏览位置；离开达到设定时间后，返回主页时自动刷新。设为 0 分钟则每次重新进入主页都自动刷新。\n\n在高频切换界面情况下，设置的时间越长，避免重新刷新首页节约的数据流量就越多，但是也可能导致因为没有自动或者用户主动刷新而错过最新发布的贴文。</string>
     <string name="thread_loading_animation">贴文加载动画</string>
     <string name="thread_animation_classic">经典</string>
     <string name="thread_animation_diffusion">扩散</string>
@@ -288,7 +298,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.3.2 Build2612071802</string>
+    <string name="version_display">V0.3.3 Build2612132045</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -309,7 +319,7 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v047_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v048_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -416,6 +426,8 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v048_body">• 新增「主页保持时间」。默认 2 分钟，可在「设置 → 显示 → 浏览」调整；短时间切出去再回来，不用重新找刚才看到的贴文。\n• 主菜单隐藏和恢复时各有半秒淡入淡出。平板横屏打开预览或快速回复时，网页不会跟着侧栏突然变宽。\n• 平板平行浏览的开合更平滑。点应用内通知去看消息，返回还能接着看右栏原来的贴文，没发出去的回复也会保留。\n• 补齐多处深色模式：自己和别人评论列表里的缩略图及「回复帖子」一行、升级规则的等级对照表，以及首页和贴文里原来发黑的游戏层数。\n• 修复从历史记录退出时回错页面的问题，返回后回到「我的」。</string>
+    <string name="changelog_v047_title">V0.3.2 Build2612071802</string>
     <string name="changelog_v047_body">• 「消息」的回复、获赞、关注和通知列表支持下拉刷新，刷新后保留当前分类。\n• 「通知管理」新增「消息去重修复」，可隐藏同一指挥官在同一时间发送的相同消息，不删除记录或改变已读状态。\n• 完善游戏指南、角色攻略、常驻玩法和限时玩法合集详情的深色模式。\n• 修复深色模式下「关注」页列表末尾的背景色断层。</string>
     <string name="changelog_v046_title">V0.3.1 Build2612062055</string>
     <string name="changelog_v046_body">• 「关于」新增「分享本 App」，可复制应用简介、GitHub 仓库和最新 APK 下载链接。\n• 「通知管理」新增独立的前台刷新间隔，可按类型开启应用内通知浮窗，点按直达对应消息分类。\n• 首页轮播图滑到最后一张后可继续左滑回到第一张，圆点随图片切换。\n• 从二级设置返回时保留一级菜单的滚动位置；「安全」和「签到模块」的功能说明可点问号查看。\n• 完善回帖输入框、附件图标、表情面板、话题详情、首页官方栏目及游戏数据的深色模式；修复消息快回被底部菜单遮挡的问题。</string>

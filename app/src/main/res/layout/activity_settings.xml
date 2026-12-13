@@ -748,6 +748,57 @@
                     </LinearLayout>
                     <View style="@style/SettingsDivider" />
                     <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <LinearLayout
+                            android:id="@+id/postImageDimmingRow"
+                            style="@style/SettingsRow">
+                            <TextView
+                                style="@style/SettingsRowTitle"
+                                android:text="@string/post_image_dimming" />
+                            <TextView
+                                android:id="@+id/postImageDimmingValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:textColor="@color/nav_selected"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="8dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:text="@string/post_image_dimming_min"
+                                android:textColor="@color/nav_unselected"
+                                android:textSize="13sp" />
+                            <SeekBar
+                                android:id="@+id/postImageDimmingSeek"
+                                android:layout_width="0dp"
+                                android:layout_height="48dp"
+                                android:layout_weight="1"
+                                android:contentDescription="@string/post_image_dimming"
+                                android:max="100" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:importantForAccessibility="no"
+                                android:text="@string/post_image_dimming_max"
+                                android:textColor="@color/nav_unselected"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout
                         android:id="@+id/accentColorRow"
                         style="@style/ComfortSettingsRow">
                         <TextView
@@ -993,6 +1044,17 @@
                         <TextView style="@style/SettingsRowTitle" android:text="@string/thread_loading_animation" />
                         <TextView
                             android:id="@+id/threadAnimationValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/nav_selected"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/homeFeedRetentionRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/home_feed_retention" />
+                        <TextView
+                            android:id="@+id/homeFeedRetentionValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textColor="@color/nav_selected"

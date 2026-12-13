@@ -1,5 +1,8 @@
 package com.profans.elmospace
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -14,6 +17,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
@@ -49,8 +54,74 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private var dragging = false
     private var candidate: View? = null
     private var selectionPosition = 0f
+    private var releaseAnimation: ValueAnimator? = null
+    private var visibilityAnimation: ValueAnimator? = null
+    internal var isVisibilityRequested: Boolean = visibility == VISIBLE
+        private set
     var onSelectionPreviewChanged: ((View?) -> Unit)? = null
     val previewItem: View? get() = candidate
+
+    internal fun transitionVisibility(show: Boolean, divider: View?): Boolean {
+        if (isVisibilityRequested == show) return false
+        isVisibilityRequested = show
+        cancelVisibilityAnimation()
+        importantForAccessibility = if (show) IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (!show) resetGesture()
+
+        val targetAlpha = if (show) 1f else 0f
+        val startAlpha = if (visibility == VISIBLE) alpha else 0f
+        if (!isAttachedToWindow || windowVisibility != VISIBLE || (parent as? View)?.isLaidOut != true ||
+            !ValueAnimator.areAnimatorsEnabled() || startAlpha == targetAlpha
+        ) {
+            finishVisibilityTransition(divider)
+            return true
+        }
+
+        alpha = startAlpha
+        visibility = VISIBLE
+        syncVisibilityDivider(divider)
+        val animator = ValueAnimator.ofFloat(startAlpha, targetAlpha).apply {
+            duration = MENU_VISIBILITY_DURATION_MS
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener {
+                alpha = it.animatedValue as Float
+                divider?.alpha = alpha
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (visibilityAnimation !== animation) return
+                    visibilityAnimation = null
+                    finishVisibilityTransition(divider)
+                }
+            })
+        }
+        visibilityAnimation = animator
+        animator.start()
+        return true
+    }
+
+    internal fun syncVisibilityDivider(divider: View?) {
+        divider?.alpha = alpha
+        divider?.visibility = if (isFloating) GONE else visibility
+    }
+
+    internal fun finishVisibilityTransition(divider: View?) {
+        cancelVisibilityAnimation()
+        visibility = when {
+            isVisibilityRequested -> VISIBLE
+            isSideRail -> INVISIBLE // Keep the split viewport width stable while the rail is hidden.
+            else -> GONE
+        }
+        alpha = if (isVisibilityRequested) 1f else 0f
+        syncVisibilityDivider(divider)
+    }
+
+    private fun cancelVisibilityAnimation() {
+        val animation = visibilityAnimation
+        visibilityAnimation = null
+        animation?.cancel()
+    }
 
     fun applySettings(floating: Boolean, slide: Boolean, glassEnabled: Boolean, dark: Boolean) {
         resetGesture()
@@ -137,6 +208,18 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!isVisibilityRequested) {
+            if (event.actionMasked != MotionEvent.ACTION_DOWN) {
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                try {
+                    super.dispatchTouchEvent(cancel)
+                } finally {
+                    cancel.recycle()
+                }
+            }
+            return false
+        }
         if (leavesLowerRailEmpty && event.actionMasked == MotionEvent.ACTION_DOWN &&
             event.y >= activeHeight(height)
         ) {
@@ -195,8 +278,12 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
             MotionEvent.ACTION_UP -> {
                 updateDrag(event.getX(index), event.getY(index))
                 val selected = candidate
+                val releasePosition = selectionPosition
                 resetGesture()
-                selected?.performClick()
+                if (selected != null) {
+                    selected.performClick()
+                    settleSelection(selected, releasePosition)
+                }
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> resetGesture()
         }
@@ -218,7 +305,7 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         if (floatingGlassPreview(canvas)) return
         val item = if (dragging) candidate else if (isFloating) selectedItem() else null
         item?.let {
-            val position = if (dragging) selectionPosition else centerOf(it)
+            val position = if (dragging || releaseAnimation?.isRunning == true) selectionPosition else centerOf(it)
             val x = if (isSideRail) (it.left + it.right) / 2f else position
             val y = if (isSideRail) position else (it.top + it.bottom) / 2f
             canvas.drawRoundRect(x - it.width / 2f, y - it.height / 2f,
@@ -261,7 +348,14 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
         canvas.save()
         canvas.clipPath(lensClip)
         canvas.scale(1.10f, 1.12f, cx, cy)
-        super.dispatchDraw(canvas)
+        val near = if (isSideRail) cy - halfHeight / 1.12f else cx - halfWidth / 1.10f
+        val far = if (isSideRail) cy + halfHeight / 1.12f else cx + halfWidth / 1.10f
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            val start = if (isSideRail) child.top else child.left
+            val end = if (isSideRail) child.bottom else child.right
+            if (child.visibility == VISIBLE && end > near && start < far) drawChild(canvas, child, drawingTime)
+        }
         canvas.restore()
 
         sheenMatrix.setScale(1f, bottom - top)
@@ -312,32 +406,38 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     private fun moveSelection(x: Float) {
         val item = nearestItem(x) ?: return
         val current = candidate
-        if (current != null && item !== current &&
-            abs(x - centerOf(current)) - abs(x - centerOf(item)) < dp(5)
-        ) {
-            return
+        val first = centerOf(getChildAt(0))
+        val last = centerOf(getChildAt(childCount - 1))
+        val position = x.coerceIn(minOf(first, last), maxOf(first, last))
+        val changed = position != selectionPosition
+        selectionPosition = position
+        if (current == null || (item !== current &&
+                abs(x - centerOf(current)) - abs(x - centerOf(item)) >= dp(5))) {
+            candidate = item
+            onSelectionPreviewChanged?.invoke(item)
         }
-        snapTo(item)
-        val highlighted = item
-        val center = centerOf(highlighted)
-        val size = if (isSideRail) highlighted.height else highlighted.width
-        val delta = (x - center).coerceIn(-size / 2f, size / 2f)
-        selectionPosition = (center + delta * .12f).coerceIn(
-            minOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1))),
-            maxOf(centerOf(getChildAt(0)), centerOf(getChildAt(childCount - 1)))
-        )
-        invalidate()
+        if (changed || current !== candidate) postInvalidateOnAnimation()
     }
 
-    private fun snapTo(item: View) {
-        if (candidate === item) return
-        candidate = item
-        selectionPosition = centerOf(item)
-        onSelectionPreviewChanged?.invoke(item)
-        invalidate()
+    private fun settleSelection(item: View, from: Float) {
+        val center = centerOf(item)
+        if (!isFloating || !isShown || !isVisibilityRequested || !item.isSelected ||
+            from == center || !ValueAnimator.areAnimatorsEnabled()
+        ) return
+        releaseAnimation = ValueAnimator.ofFloat(from, center).apply {
+            duration = 110L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                selectionPosition = if (item.isSelected) it.animatedValue as Float else centerOf(selectedItem() ?: item)
+                invalidate()
+            }
+            start()
+        }
     }
 
     private fun resetGesture() {
+        releaseAnimation?.cancel()
+        releaseAnimation = null
         pointerId = MotionEvent.INVALID_POINTER_ID
         if (dragging) parent?.requestDisallowInterceptTouchEvent(false)
         dragging = false
@@ -353,5 +453,6 @@ class BottomMenuView(context: Context, attrs: AttributeSet) : LinearLayout(conte
     companion object {
         const val CLASSIC_HEIGHT_DP = 65
         private const val FLOATING_BOTTOM_MARGIN_DP = 10
+        private const val MENU_VISIBILITY_DURATION_MS = 500L
     }
 }

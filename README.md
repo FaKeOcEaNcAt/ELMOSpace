@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.3.2-Build2612071802`
+当前版本：`V0.3.3-Build2612132045`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2/ElmoSpace-Beta-V0.3.2-Build2612071802.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.3)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.3/ElmoSpace-Beta-V0.3.3-Build2612132045.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.3)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.3.2-Build2612071802.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.2/ElmoSpace-Beta-V0.3.2-Build2612071802.apk)
+[ElmoSpace-Beta-V0.3.3-Build2612132045.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.3/ElmoSpace-Beta-V0.3.3-Build2612132045.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,12 +58,13 @@
 
 ## 当前测试版更新重点
 
-`V0.3.2-Build2612071802` 主要包含以下调整：
+`V0.3.3-Build2612132045` 主要包含以下调整：
 
-- 「消息」的回复、获赞、关注和通知列表支持下拉刷新，刷新后保留当前分类。
-- 「通知管理」新增「消息去重修复」，可隐藏同一指挥官在同一时间发送的相同消息，不删除记录或改变已读状态。
-- 完善游戏指南、角色攻略、常驻玩法和限时玩法合集详情的深色模式。
-- 修复深色模式下「关注」页列表末尾的背景色断层。
+- 新增「主页保持时间」。默认 2 分钟，可在「设置 → 显示 → 浏览」调整；短时间切出去再回来，不用重新找刚才看到的贴文。
+- 主菜单隐藏和恢复时各有半秒淡入淡出。平板横屏打开预览或快速回复时，网页不会跟着侧栏突然变宽。
+- 平板平行浏览的开合更平滑。点应用内通知去看消息，返回还能接着看右栏原来的贴文，没发出去的回复也会保留。
+- 补齐多处深色模式：自己和别人评论列表里的缩略图及「回复帖子」一行、升级规则的等级对照表，以及首页和贴文里原来发黑的游戏层数。
+- 修复从历史记录退出时回错页面的问题，返回后回到「我的」。
 
 ## 隐私说明
 

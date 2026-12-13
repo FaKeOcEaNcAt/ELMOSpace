@@ -12,6 +12,7 @@ internal class ThreadLoadTiming(
         SETUP_STARTED("setup_start"),
         WEBVIEW_CREATED("webview_created"),
         LOAD_REQUESTED("load_request"),
+        PANE_FIRST_PREDRAW("pane_first_predraw"),
         DOCUMENT_COMMITTED("document_commit"),
         BODY_READY("body_ready"),
         VISUAL_READY("visual_ready"),

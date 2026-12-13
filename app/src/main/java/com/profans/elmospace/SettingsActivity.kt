@@ -446,6 +446,7 @@ class SettingsActivity : ComponentActivity() {
         }
         preloadScreensRow.setOnClickListener { showPreloadScreensPicker() }
         findViewById<View>(R.id.darkModeRow).setOnClickListener { showDarkModePicker() }
+        bindPostImageDimming()
         bindAccentColorSettings()
         bindBottomMenuSettings()
         val splashAnimationSwitch = findViewById<Switch>(R.id.splashAnimationSwitch)
@@ -552,6 +553,7 @@ class SettingsActivity : ComponentActivity() {
         updateStorageSpace()
         bindSettingsOptionHelp()
         bindThreadAnimationPicker()
+        bindHomeFeedRetentionPicker()
         categoryScrollY = (savedInstanceState?.getInt(KEY_CATEGORY_SCROLL_Y)
             ?: intent.getIntExtra(MainActivity.EXTRA_SETTINGS_CATEGORY_SCROLL_Y, 0)).coerceAtLeast(0)
         settingsSidebarScroll?.doOnNextLayout { sidebar -> sidebar.scrollTo(0, categoryScrollY) }
@@ -750,11 +752,13 @@ class SettingsActivity : ComponentActivity() {
         help(R.id.testScheduledSignRow, R.string.test_scheduled_sign_in_summary)
 
         help(R.id.darkModeRow, R.string.dark_mode_adaptation_notice)
+        help(R.id.postImageDimmingRow, R.string.post_image_dimming_help)
         help(R.id.accentColorRow, R.string.accent_color_option_help)
         help(R.id.splashAnimationRow, R.string.splash_animation_option_help)
         help(R.id.tabletMenuSideRow, R.string.tablet_menu_side_summary)
         help(R.id.bottomMenuGlassRow, R.string.bottom_menu_glass_summary)
         help(R.id.threadAnimationRow, R.string.thread_animation_help)
+        help(R.id.homeFeedRetentionRow, R.string.home_feed_retention_help)
         help(R.id.parallelBrowsingRow, R.string.parallel_browsing_summary, R.string.parallel_browsing_pc_layout_note)
         help(R.id.bottomMenuStyleRow, R.string.bottom_menu_style_option_help)
         help(R.id.bottomMenuSlideRow, R.string.bottom_menu_slide_summary)
@@ -797,6 +801,24 @@ class SettingsActivity : ComponentActivity() {
             showModernOptionPicker(R.string.thread_loading_animation, labels, selectedIndex()) { index ->
                 AppPreferences.setDiffusionThreadAnimation(this, index == 1)
                 value.text = labels[index]
+            }
+        }
+    }
+
+    private fun bindHomeFeedRetentionPicker() {
+        val labels = Array(AppPreferences.HOME_FEED_RETENTION_MAX_MINUTES + 1) { minutes ->
+            if (minutes == 0) getString(R.string.home_feed_retention_zero)
+            else getString(R.string.home_feed_retention_minutes, minutes)
+        }
+        val value = findViewById<TextView>(R.id.homeFeedRetentionValue)
+        fun selectedMinutes() = AppPreferences.getHomeFeedRetentionMinutes(this)
+        fun showValue(minutes: Int) { value.text = getString(R.string.home_feed_retention_minutes, minutes) }
+        showValue(selectedMinutes())
+        value.setTextColor(AppAccentColor.color(this))
+        findViewById<View>(R.id.homeFeedRetentionRow).setOnClickListener {
+            showModernOptionPicker(R.string.home_feed_retention, labels, selectedMinutes()) { minutes ->
+                AppPreferences.setHomeFeedRetentionMinutes(this, minutes)
+                showValue(minutes)
             }
         }
     }
@@ -1233,6 +1255,31 @@ class SettingsActivity : ComponentActivity() {
                 else -> R.string.dark_mode_follow_system
             }
         )
+    }
+
+    private fun bindPostImageDimming() {
+        val slider = findViewById<SeekBar>(R.id.postImageDimmingSeek)
+        val value = findViewById<TextView>(R.id.postImageDimmingValue)
+        var dragging = false
+        slider.progress = AppPreferences.getPostImageDimming(this)
+        value.text = slider.progress.toString()
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                value.text = progress.toString()
+                if (fromUser && !dragging) AppPreferences.setPostImageDimming(this@SettingsActivity, progress)
+            }
+
+            override fun onStartTrackingTouch(bar: SeekBar) {
+                dragging = true
+                bar.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                dragging = false
+                bar.parent?.requestDisallowInterceptTouchEvent(false)
+                AppPreferences.setPostImageDimming(this@SettingsActivity, bar.progress)
+            }
+        })
     }
 
     private fun bindAccentColorSettings() {

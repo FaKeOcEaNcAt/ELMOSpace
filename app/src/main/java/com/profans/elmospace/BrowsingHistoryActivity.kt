@@ -291,6 +291,7 @@ class BrowsingHistoryActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun finishWithTransition() {
+        setResult(RESULT_OK)
         finish()
         overridePendingTransition(R.anim.activity_hold, R.anim.settings_exit)
     }

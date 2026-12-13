@@ -3,6 +3,10 @@ package com.profans.elmospace
 import org.json.JSONObject
 
 object WebInjectionScripts {
+    private const val MESSAGE_REPLY_POPUPS =
+        ".van-popup:is(.all-replies-popup, .comment-compose-popup, :has(> .emoji_types, > .show_message))"
+    private const val LEGACY_MESSAGE_REPLY_POPUPS = ", .van-popup:has(> .commen_m_box, > .reply_con)"
+
     fun fixedCommunityHeader(mode: String): String =
         """
         (function() {
@@ -16,8 +20,10 @@ object WebInjectionScripts {
                     '{visibility:hidden !important;pointer-events:none !important}';
                 document.head.appendChild(style);
             }
-            if ('$mode') document.documentElement.dataset.elmoHeader = '$mode';
-            else delete document.documentElement.dataset.elmoHeader;
+            const root = document.documentElement;
+            if ('$mode') {
+                if (root.dataset.elmoHeader !== '$mode') root.dataset.elmoHeader = '$mode';
+            } else if (root.dataset.elmoHeader) delete root.dataset.elmoHeader;
         })();
         """.trimIndent()
 
@@ -103,6 +109,47 @@ object WebInjectionScripts {
             """.trimIndent()
     }
 
+    internal fun watchThreadReadiness(probe: String, ticket: Int, listener: String): String =
+        """
+        (function() {
+            const channel = window[${JSONObject.quote(listener)}];
+            const root = document.documentElement;
+            const probeBody = () => $probe
+            const existing = window.__elmoThreadReadiness;
+            if (existing && existing.ticket !== $ticket) existing.stop();
+            if (probeBody() === 'thread-ready') {
+                if (existing) existing.stop();
+                return 'thread-ready';
+            }
+            if (!root || !channel || typeof channel.postMessage !== 'function') return null;
+            if (existing && existing.ticket === $ticket) return 'thread-watching';
+            const route = location.href;
+            let frame = 0;
+            const observer = new MutationObserver(() => {
+                if (frame) return;
+                frame = requestAnimationFrame(() => {
+                    frame = 0;
+                    if (route !== location.href) {
+                        stop();
+                    } else if (probeBody() === 'thread-ready') {
+                        stop();
+                        channel.postMessage('$ticket');
+                    }
+                });
+            });
+            const timeout = setTimeout(stop, 5500);
+            function stop() {
+                clearTimeout(timeout);
+                if (frame) cancelAnimationFrame(frame);
+                observer.disconnect();
+                if (window.__elmoThreadReadiness?.ticket === $ticket) delete window.__elmoThreadReadiness;
+            }
+            window.__elmoThreadReadiness = { ticket: $ticket, stop };
+            observer.observe(root, { childList: true, characterData: true, subtree: true });
+            return 'thread-watching';
+        })();
+        """.trimIndent()
+
     fun threadFavoriteState(): String =
         """
         (function() {
@@ -132,27 +179,34 @@ object WebInjectionScripts {
             })();
             """.trimIndent()
     }
-    fun imagePreviewObserver(bridgeName: String, observeMessageReply: Boolean): String {
+    fun imagePreviewObserver(
+        bridgeName: String, observeMessageReply: Boolean, includeLegacyReplyPopups: Boolean,
+        disableMaskLabel: String, restoreMaskLabel: String
+    ): String {
         val bridgeNameLiteral = JSONObject.quote(bridgeName)
+        val replyPopups = MESSAGE_REPLY_POPUPS + if (includeLegacyReplyPopups) LEGACY_MESSAGE_REPLY_POPUPS else ""
         return """
         (function() {
             const bridge = window[$bridgeNameLiteral];
             if (!document.documentElement || !bridge) return false;
-            if (window.__androidPreviewObserver) {
-                window.__androidPreviewObserver.disconnect();
+            if (window.__androidPreviewSchedule) {
+                window.__androidPreviewSchedule();
+                return true;
             }
             window.__androidPreviewState = null;
             let replyVisible = null;
+            ${previewEyeMask(disableMaskLabel, restoreMaskLabel)}
             const notify = function() {
                 const modal = document.querySelector('.vel-modal');
                 const visible = !!modal && getComputedStyle(modal).display !== 'none';
                 if (window.__androidPreviewState !== visible) {
                     window.__androidPreviewState = visible;
-                    bridge.setImagePreviewVisible(visible);
+                    bridge.setImagePreviewVisible(visible, location.href);
                 }
+                syncEyeMask(visible ? modal : null);
                 if ($observeMessageReply) {
                     const root = location.pathname === '/m' || location.pathname === '/m/';
-                    const replyPopups = '.van-popup:is(.all-replies-popup, .comment-compose-popup, :has(> .emoji_types, > .show_message))';
+                    const replyPopups = ${JSONObject.quote(replyPopups)};
                     const anyVisible = root && Array.from(document.querySelectorAll(replyPopups)).some(
                         (popup) => popup.getClientRects().length > 0 && getComputedStyle(popup).visibility === 'visible'
                     );
@@ -162,18 +216,113 @@ object WebInjectionScripts {
                     }
                 }
             };
-            window.__androidPreviewObserver = new MutationObserver(notify);
-            window.__androidPreviewObserver.observe(document.documentElement, {
+            let frame = 0;
+            const schedule = function() {
+                if (!frame) frame = requestAnimationFrame(function() {
+                    frame = 0;
+                    notify();
+                });
+            };
+            window.__androidPreviewSchedule = schedule;
+            new MutationObserver(schedule).observe(document.documentElement, {
                 childList: true,
                 subtree: true,
                 attributes: true,
                 attributeFilter: ['class', 'style']
             });
-            notify();
+            window.addEventListener('pagehide', resetEyeMask);
+            window.addEventListener('pageshow', schedule);
+            schedule();
             return true;
         })();
         """.trimIndent()
     }
+
+    private fun previewEyeMask(disableLabel: String, restoreLabel: String): String = """
+        const undimmedImages = new Set();
+        let eyeModal = null, eyeImage = null, eyeButton = null, eyeResize = null, eyeSource = null;
+        const eyeImageKey = image => image.getAttribute('src') || image.currentSrc;
+
+        function resetEyeMask() {
+            eyeImage?.removeAttribute('data-elmo-eye-mask-off');
+            eyeModal?.removeAttribute('data-elmo-eye-mask');
+            eyeModal?.removeEventListener('transitionend', schedule);
+            if (eyeModal) window.removeEventListener('resize', schedule);
+            eyeResize?.disconnect();
+            eyeSource?.disconnect();
+            eyeButton?.remove();
+            eyeModal = eyeImage = eyeButton = eyeResize = eyeSource = null;
+            undimmedImages.clear();
+        }
+
+        function syncEyeMask(modal) {
+            const filter = document.documentElement.style.getPropertyValue('--elmo-post-image-filter');
+            if (!modal || !filter || filter === 'none') {
+                if (eyeModal) resetEyeMask();
+                return;
+            }
+            if (eyeModal !== modal) {
+                resetEyeMask();
+                eyeModal = modal;
+                window.addEventListener('resize', schedule);
+                modal.addEventListener('transitionend', schedule);
+                eyeSource = new MutationObserver(schedule);
+                if (window.ResizeObserver) {
+                    eyeResize = new ResizeObserver(schedule);
+                    eyeResize.observe(modal);
+                }
+            }
+            const photo = modal.querySelector('img.vel-img');
+            if (eyeImage !== photo) {
+                eyeSource.disconnect();
+                if (eyeImage) {
+                    eyeImage.removeAttribute('data-elmo-eye-mask-off');
+                    eyeResize?.unobserve(eyeImage);
+                }
+                eyeImage = photo;
+                if (photo) {
+                    eyeResize?.observe(photo);
+                    eyeSource.observe(photo, {attributes: true, attributeFilter: ['src', 'srcset']});
+                }
+            }
+            const key = photo && eyeImageKey(photo);
+            if (!key) {
+                if (eyeButton) eyeButton.hidden = true;
+                return;
+            }
+            if (!eyeButton) {
+                eyeButton = document.createElement('button');
+                eyeButton.className = 'elmo-eye-mask-toggle';
+                eyeButton.type = 'button';
+                eyeButton.addEventListener('click', function(event) {
+                    event.stopPropagation();
+                    const current = eyeModal?.querySelector('img.vel-img');
+                    if (!current || current !== eyeImage) return;
+                    const key = eyeImageKey(current);
+                    if (!key) return;
+                    if (!undimmedImages.delete(key)) undimmedImages.add(key);
+                    syncEyeMask(eyeModal);
+                });
+                modal.setAttribute('data-elmo-eye-mask', '');
+                modal.appendChild(eyeButton);
+            }
+            const disabled = undimmedImages.has(key);
+            photo.toggleAttribute('data-elmo-eye-mask-off', disabled);
+            const label = disabled ? ${JSONObject.quote(restoreLabel)} : ${JSONObject.quote(disableLabel)};
+            if (eyeButton.textContent !== label) eyeButton.textContent = label;
+            eyeButton.hidden = false;
+            const outer = modal.getBoundingClientRect();
+            const image = photo.getBoundingClientRect();
+            const width = eyeButton.offsetWidth;
+            const height = eyeButton.offsetHeight;
+            const left = Math.round(Math.max(12, Math.min(outer.width - width - 12,
+                (image.left + image.right - width) / 2 - outer.left)));
+            const top = Math.round(Math.max(12, Math.min(outer.height - height - 12,
+                image.top - outer.top - height - 8)));
+            if (eyeButton.style.left !== left + 'px') eyeButton.style.left = left + 'px';
+            if (eyeButton.style.top !== top + 'px') eyeButton.style.top = top + 'px';
+        }
+    """.trimIndent()
 
     fun messageListDedupe(enabled: Boolean): String =
         """
@@ -298,6 +447,7 @@ object WebInjectionScripts {
         val bridgeNameLiteral = JSONObject.quote(bridgeName)
         return """
         (function() {
+            if (!document.head || !document.body) return false;
             const androidBridgeName = $bridgeNameLiteral;
             const getAndroidBridge = function() {
                 return window[androidBridgeName];
@@ -366,6 +516,11 @@ object WebInjectionScripts {
                 return true;
             };
 
+            $mineGameCardRepair
+            const refreshMineHeader = function() {
+                if (ensureHistoryShortcut()) bindMineGameCard();
+            };
+
             if (!window.__androidHeaderShortcutsV2Installed) {
                 document.addEventListener('click', function(event) {
                     const bridge = getAndroidBridge();
@@ -385,9 +540,7 @@ object WebInjectionScripts {
                     }
                 }, true);
 
-                const observer = new MutationObserver(function() {
-                    ensureHistoryShortcut();
-                });
+                const observer = new MutationObserver(refreshMineHeader);
                 const observerTarget = document.body || document.documentElement;
                 if (observerTarget) {
                     observer.observe(observerTarget, { childList: true, subtree: true });
@@ -396,11 +549,43 @@ object WebInjectionScripts {
                 window.__androidHeaderShortcutsV2Installed = true;
             }
 
-            ensureHistoryShortcut();
+            refreshMineHeader();
             return true;
         })();
         """.trimIndent()
     }
+
+    private val mineGameCardRepair = """
+        const mineCards = window.__elmoMineGameCards || (window.__elmoMineGameCards = new WeakMap());
+        const cardState = window.__elmoMineGameCardState || (window.__elmoMineGameCardState = {owner: '', shown: false});
+        function bindMineGameCard() {
+            if (location.pathname !== '/m' && location.pathname !== '/m/') return;
+            const panel = document.querySelector('.home_main > .main_box > .content > .top > .mine_box')?.closest('.content');
+            const mine = panel?.__vue__;
+            if (!mine || typeof mine.toData !== 'function' || typeof mine.${'$'}watch !== 'function' ||
+                typeof mine.${'$'}set !== 'function' || !mine.userInfo || !mine.gameInfo) return;
+            const existing = mineCards.get(mine);
+            if (existing) { existing(); return; }
+
+            function reconcile() {
+                if (!panel.isConnected || (location.pathname !== '/m' && location.pathname !== '/m/')) return;
+                const profile = mine.userInfo;
+                const game = mine.gameInfo;
+                const uid = String(profile?.uid ?? '');
+                if (!/^[1-9][0-9]*${'$'}/.test(uid)) return;
+                if (cardState.owner !== uid) { cardState.owner = uid; cardState.shown = false; }
+                if (profile.show_game !== undefined) {
+                    cardState.shown = profile.show_game === true || profile.show_game === 1 || profile.show_game === '1';
+                    return;
+                }
+                if (cardState.shown && (game?.user_info || game?.base_info)) {
+                    mine.${'$'}set(profile, 'show_game', true);
+                }
+            }
+            mineCards.set(mine, reconcile);
+            mine.${'$'}watch(() => [mine.userInfo, mine.userInfo?.show_game, mine.gameInfo], reconcile, {immediate: true});
+        }
+    """.trimIndent()
 
     fun hideWebNavCss(
         bottomClearancePx: Int = 0, opaqueHomeHeader: Boolean = false,
@@ -408,6 +593,7 @@ object WebInjectionScripts {
     ): String =
         """
         (function() {
+            if (!document.head) return false;
             const styleId = 'android-hide-web-nav-style';
             if (!window.__elmoCreativeShortcutMotion) {
                 window.__elmoCreativeShortcutMotion = true;
@@ -429,7 +615,7 @@ object WebInjectionScripts {
                 document.head.appendChild(style);
             }
             // 仅隐藏 home 根组件的五项底栏，不能影响消息页内部的 .content > .nav。
-            style.textContent = '.home_main > .nav { display: none !important; }' +
+            const css = '.home_main > .nav { display: none !important; }' +
                 '.home_main :is(.head, .head_pc) img.set { filter: brightness(0) invert(1) !important; }' +
                 ($opaqueHomeHeader
                     ? '.home_main > :is(.head, .head_pc) { background-color: #101214 !important; }'
@@ -447,6 +633,7 @@ object WebInjectionScripts {
                 '@media (prefers-reduced-motion: no-preference) {' +
                     '.van-popup:has(> .sign_box) { transition: opacity 210ms ease-out !important; }' +
                 '}';
+            if (style.textContent !== css) style.textContent = css;
             return true;
         })();
         """.trimIndent()
@@ -488,72 +675,6 @@ object WebInjectionScripts {
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }, true);
-        })();
-        """.trimIndent()
-
-    fun feedImagePreloader(preloadEnabled: Boolean, preloadScreens: Int): String =
-        """
-        (function() {
-            window.__androidFeedPreloadEnabled = $preloadEnabled;
-            window.__androidFeedPreloadScreens = $preloadScreens;
-            if (window.__androidFeedPreloaderInstalled) {
-                window.__androidPreloadNextScreen && window.__androidPreloadNextScreen();
-                return true;
-            }
-
-            const loaded = new Set();
-            const activeLoads = [];
-            let timer = 0;
-
-            const preload = function() {
-                if (!window.__androidFeedPreloadEnabled) return;
-                if (location.pathname !== '/m' && location.pathname !== '/m/') return;
-                const height = window.innerHeight || document.documentElement.clientHeight;
-                if (!height) return;
-                const screens = Math.max(1, Math.min(10, window.__androidFeedPreloadScreens || 1));
-
-                Array.from(document.images).forEach(function(img) {
-                    const rect = img.getBoundingClientRect();
-                    if (rect.bottom < height || rect.top > height * (screens + 1)) return;
-
-                    const source = [
-                        img.currentSrc,
-                        img.src,
-                        img.getAttribute('data-src'),
-                        img.getAttribute('data-original')
-                    ].map(function(value) {
-                        if (!value) return '';
-                        try { return new URL(value, location.href).href; } catch (_) { return ''; }
-                    }).find(function(value) {
-                        return value.startsWith('http://') || value.startsWith('https://');
-                    });
-                    if (!source || loaded.has(source)) return;
-
-                    loaded.add(source);
-                    const request = new Image();
-                    const srcset = img.getAttribute('srcset') || img.getAttribute('data-srcset');
-                    if (srcset) request.srcset = srcset;
-                    if (img.sizes) request.sizes = img.sizes;
-                    request.onload = request.onerror = function() {
-                        const index = activeLoads.indexOf(request);
-                        if (index >= 0) activeLoads.splice(index, 1);
-                    };
-                    activeLoads.push(request);
-                    request.src = source;
-                });
-            };
-
-            const schedule = function() {
-                clearTimeout(timer);
-                timer = setTimeout(preload, 250);
-            };
-
-            window.__androidPreloadNextScreen = preload;
-            window.__androidFeedPreloaderInstalled = true;
-            document.addEventListener('scroll', schedule, true);
-            window.addEventListener('resize', schedule);
-            schedule();
-            return true;
         })();
         """.trimIndent()
 
@@ -765,12 +886,66 @@ object WebInjectionScripts {
         """
         (function() {
             // 消息页自身也有 .nav；必须精确选择 home 根组件的五项底栏。
-            const nav = document.querySelector('.home_main > .nav');
+            const root = document.querySelector('.home_main');
+            const nav = root?.querySelector(':scope > .nav, :scope > .pc_nav');
             if (!nav) return false;
-            const item = Array.from(nav.children)[$webIndex - 1];
+            const desktop = nav.classList.contains('pc_nav');
+            const items = desktop ? nav.querySelectorAll(':scope > .pc_nav_item') : nav.children;
+            const index = $webIndex - (desktop && $webIndex > 3 ? 2 : 1);
+            const item = items[index];
             if (!item) return false;
+            if (item.classList.contains('ac')) return true;
+            const home = items[0];
+            if (home?.classList.contains('ac')) window.__elmoRetainedHomeScrollY = window.scrollY;
+            const refreshAlreadyPending = sessionStorage.getItem('flus') !== null;
             item.click();
+            // Older site builds set this flag on every tab click. Keep any flag already set by the site.
+            if (!refreshAlreadyPending) sessionStorage.removeItem('flus');
+            if ($webIndex === 1 && root.__vue__?.nav_now?.id === 1) {
+                root.__vue__.${'$'}nextTick(() => requestAnimationFrame(() => {
+                    if (home.classList.contains('ac') && Number.isFinite(window.__elmoRetainedHomeScrollY)) {
+                        window.scrollTo(0, window.__elmoRetainedHomeScrollY);
+                    }
+                }));
+            }
             return true;
+        })();
+        """.trimIndent()
+
+    fun navigateRetainingHome(publish: Boolean): String =
+        """
+        (function() {
+            if (location.origin !== '${WebConstants.SITE_ORIGIN}' || !/^\/m(?:\/|$)/.test(location.pathname)) return false;
+            const vm = document.querySelector('.home_main')?.__vue__;
+            if ($publish) {
+                if (typeof vm?.toPub !== 'function') return false;
+                if (vm.nav_now?.id === 1) window.__elmoRetainedHomeScrollY = window.scrollY;
+                vm.toPub();
+            } else {
+                const router = (vm || document.querySelector('.main')?.__vue__)?.${'$'}router;
+                if (!router || typeof router.push !== 'function' || !router.resolve('/')?.route?.matched?.length) return false;
+                router.push('/', () => {}, () => {});
+            }
+            return true;
+        })();
+        """.trimIndent()
+
+    fun refreshRetainedHomeFeed(): String =
+        """
+        (function() {
+            if (!['/m', '/m/'].includes(location.pathname)) return 'waiting';
+            const root = document.querySelector('.home_main');
+            if (root?.__vue__?.nav_now?.id !== 1) return 'waiting';
+            const feed = root.querySelector(':scope > .main_box > #con.content');
+            if (!feed || !feed.getClientRects().length) return 'waiting';
+            const vm = feed.__vue__;
+            if (!vm || typeof vm.scrollToTop !== 'function') return 'reload';
+            if (vm.ajaxFlag || vm.loading1) return 'busy';
+            delete window.__elmoRetainedHomeScrollY;
+            if ('savedScrollTop' in vm) vm.savedScrollTop = 0;
+            window.scrollTo(0, 0);
+            vm.scrollToTop();
+            return 'refreshed';
         })();
         """.trimIndent()
 
@@ -790,6 +965,22 @@ object WebInjectionScripts {
                 return true;
             }
             return false;
+        })();
+        """.trimIndent()
+
+    fun dismissMessageReplyPopup(): String =
+        """
+        (function() {
+            const visible = (node) => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
+            const zIndex = (node) => Number.parseInt(getComputedStyle(node).zIndex, 10) || 0;
+            const popups = Array.from(document.querySelectorAll(${JSONObject.quote(MESSAGE_REPLY_POPUPS + LEGACY_MESSAGE_REPLY_POPUPS)})).filter(visible);
+            const popup = popups.reduce((top, next) => !top || zIndex(next) >= zIndex(top) ? next : top, null);
+            if (!popup) return 'none';
+            const close = popup.querySelector('.van-popup__close-icon, .van-action-sheet__cancel');
+            const overlay = Array.from(document.querySelectorAll('.van-overlay')).filter(visible)
+                .find((node) => zIndex(node) === zIndex(popup) - 1);
+            (close || overlay)?.click();
+            return 'handled';
         })();
         """.trimIndent()
 

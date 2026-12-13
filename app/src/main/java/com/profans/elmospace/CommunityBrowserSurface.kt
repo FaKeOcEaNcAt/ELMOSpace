@@ -13,6 +13,8 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlin.math.roundToInt
 
 internal class CommunityBrowserSurface(
@@ -54,7 +56,10 @@ internal class CommunityBrowserSurface(
     private var startedAt = 0L
     private var signature: String? = null
     private var probeScript: String? = null
+    private var threadWatchInstalled = false
+    private var disposed = false
     private var threadTiming: ThreadLoadTiming? = null
+    private val threadMessaging = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     var onPageReady: ((String) -> Unit)? = null
     val headerHeight: Int get() = if (header == Header.NONE) 0 else barHeight
     val headerCssHeight: Float get() = barHeight / resources.displayMetrics.density
@@ -67,6 +72,15 @@ internal class CommunityBrowserSurface(
         bar.addView(actionRow(back, home), LayoutParams(-2, barHeight, Gravity.START))
         bar.addView(actionRow(search, favorite, share), LayoutParams(-2, barHeight, Gravity.END))
         addView(bar, LayoutParams(-1, barHeight, Gravity.TOP))
+        if (threadMessaging) WebViewCompat.addWebMessageListener(
+            browser, THREAD_READY_LISTENER, setOf(WebConstants.SITE_ORIGIN)
+        ) { _, message, _, mainFrame, _ ->
+            val current = target
+            if (mainFrame && loading && current?.kind == CommunitySkeleton.THREAD &&
+                message.data == generation.toString() && current == classify(browser.url, false)) {
+                acceptReady(current, generation)
+            }
+        }
     }
 
     fun sync(url: String?, homeSelected: Boolean = false, imagePreview: Boolean = false) {
@@ -109,15 +123,6 @@ internal class CommunityBrowserSurface(
         body.alpha = opacity
     }
 
-    fun setTabletViewportWidth(width: Int?) {
-        val desired = width ?: LayoutParams.MATCH_PARENT
-        val params = content.layoutParams as LayoutParams
-        if (params.width != desired) {
-            params.width = desired
-            content.layoutParams = params
-        }
-    }
-
     fun applyWebHeader() {
         val uri = browser.url?.let(Uri::parse) ?: return
         if (!WebRouteRules.isInternalMobileUri(uri)) return
@@ -130,10 +135,11 @@ internal class CommunityBrowserSurface(
     }
 
     fun refreshFavorite() {
+        if (disposed) return
         val url = browser.url ?: return
         if (header != Header.THREAD || !WebRouteRules.isThreadInfoUri(Uri.parse(url))) return
         browser.evaluateJavascript(WebInjectionScripts.threadFavoriteState()) { value ->
-            if (browser.url == url && header == Header.THREAD) {
+            if (!disposed && browser.url == url && header == Header.THREAD) {
                 val active = value == "true"
                 favorite.imageTintList = ColorStateList.valueOf(if (active) AppAccentColor.color(context) else ICON_COLOR)
                 favorite.contentDescription = context.getString(
@@ -159,34 +165,48 @@ internal class CommunityBrowserSurface(
             finish(ticket, url?.takeIf { matches }, outcome)
             return
         }
-        postDelayed(check, if (matches) 140L else 220L)
+        val interval = when {
+            !matches -> 220L
+            threadWatchInstalled -> 450L
+            else -> 140L
+        }
+        postDelayed(check, minOf(interval, (5_500L - (now - startedAt)).coerceAtLeast(1)))
         if (!matches || pendingFrame || pendingProbe || width == 0 || !isShown) return
-        val script = probeScript ?: return
+        val probe = probeScript ?: return
+        val script = if (threadMessaging && current.kind == CommunitySkeleton.THREAD && !threadWatchInstalled) {
+            WebInjectionScripts.watchThreadReadiness(probe, ticket, THREAD_READY_LISTENER)
+        } else probe
         pendingProbe = true
         browser.evaluateJavascript(script) { result ->
             if (!loading || ticket != generation) return@evaluateJavascript
             pendingProbe = false
             if (current.kind == CommunitySkeleton.THREAD) {
+                if (result == "\"thread-watching\"") threadWatchInstalled = true
                 if (result != "\"thread-ready\"") return@evaluateJavascript
-                threadTiming?.mark(ThreadLoadTiming.Stage.BODY_READY)
             } else if (result.isNullOrEmpty() || result == "null" || result != signature) {
                 signature = result
                 return@evaluateJavascript
             }
-            applyWebHeader()
-            pendingFrame = true
-            browser.postVisualStateCallback(ticket.toLong(), object : WebView.VisualStateCallback() {
-                override fun onComplete(requestId: Long) {
-                    if (ticket != generation || !loading) return
-                    pendingFrame = false
-                    val visibleUrl = browser.url
-                    if (current == classify(visibleUrl, current.kind == CommunitySkeleton.HOME)) {
-                        threadTiming?.mark(ThreadLoadTiming.Stage.VISUAL_READY)
-                        finish(ticket, visibleUrl, ThreadLoadTiming.Result.READY)
-                    }
-                }
-            })
+            acceptReady(current, ticket)
         }
+    }
+
+    private fun acceptReady(current: Target, ticket: Int) {
+        if (!loading || pendingFrame || ticket != generation) return
+        threadTiming?.mark(ThreadLoadTiming.Stage.BODY_READY)
+        applyWebHeader()
+        pendingFrame = true
+        browser.postVisualStateCallback(ticket.toLong(), object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (ticket != generation || !loading) return
+                pendingFrame = false
+                val visibleUrl = browser.url
+                if (current == classify(visibleUrl, current.kind == CommunitySkeleton.HOME)) {
+                    threadTiming?.mark(ThreadLoadTiming.Stage.VISUAL_READY)
+                    finish(ticket, visibleUrl, ThreadLoadTiming.Result.READY)
+                }
+            }
+        })
     }
 
     private fun finish(ticket: Int, url: String?, outcome: ThreadLoadTiming.Result) {
@@ -211,6 +231,7 @@ internal class CommunityBrowserSurface(
         loading = false
         pendingFrame = false
         pendingProbe = false
+        threadWatchInstalled = false
         signature = null
         probeScript = null
         if (reset) target = null
@@ -219,6 +240,15 @@ internal class CommunityBrowserSurface(
         threadTiming?.mark(ThreadLoadTiming.Stage.SKELETON_HIDDEN)
         threadTiming?.finish(ThreadLoadTiming.Result.CANCELED)
         threadTiming = null
+    }
+
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        onPageReady = null
+        cancelLoading(reset = true)
+        // Renderer-exit cleanup must still reach WebView.destroy() if the bridge is already unavailable.
+        if (threadMessaging) runCatching { WebViewCompat.removeWebMessageListener(browser, THREAD_READY_LISTENER) }
     }
 
     private fun setHeader(mode: Header) {
@@ -283,5 +313,6 @@ internal class CommunityBrowserSurface(
 
     private companion object {
         val ICON_COLOR = 0xFFF3F1ED.toInt()
+        const val THREAD_READY_LISTENER = "ElmoThreadReady"
     }
 }

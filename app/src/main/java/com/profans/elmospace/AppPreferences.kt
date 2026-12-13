@@ -54,8 +54,11 @@ object AppPreferences {
     private const val KEY_MOBILE_DATA_WARNING = "mobile_data_warning"
     private const val KEY_USE_SYSTEM_PROXY = "use_system_proxy"
     private const val KEY_DARK_MODE = "dark_mode"
+    private const val KEY_POST_IMAGE_DIMMING = "post_image_dimming"
     private const val KEY_SPLASH_ANIMATION = "splash_animation"
     private const val KEY_PARALLEL_BROWSING = "parallel_browsing"
+    private const val KEY_HOME_FEED_RETENTION = "home_feed_retention_minutes"
+    const val HOME_FEED_RETENTION_MAX_MINUTES = 5
     private const val KEY_FLOATING_BOTTOM_MENU = "floating_bottom_menu"
     private const val KEY_BOTTOM_MENU_SLIDE = "bottom_menu_slide"
     private const val KEY_SHAKE_FEEDBACK = "shake_feedback"
@@ -320,6 +323,13 @@ object AppPreferences {
             .apply()
     }
 
+    fun getPostImageDimming(context: Context) =
+        preferences(context).getInt(KEY_POST_IMAGE_DIMMING, 36).coerceIn(0, 100)
+
+    fun setPostImageDimming(context: Context, strength: Int) {
+        preferences(context).edit().putInt(KEY_POST_IMAGE_DIMMING, strength.coerceIn(0, 100)).apply()
+    }
+
     fun isSplashAnimationEnabled(context: Context) =
         preferences(context).getBoolean(KEY_SPLASH_ANIMATION, true)
 
@@ -447,6 +457,15 @@ object AppPreferences {
 
     fun isParallelBrowsingEnabled(context: Context) =
         preferences(context).getBoolean(KEY_PARALLEL_BROWSING, true)
+
+    fun getHomeFeedRetentionMinutes(context: Context): Int =
+        preferences(context).getInt(KEY_HOME_FEED_RETENTION, 2).coerceIn(0, HOME_FEED_RETENTION_MAX_MINUTES)
+
+    fun setHomeFeedRetentionMinutes(context: Context, minutes: Int) {
+        preferences(context).edit()
+            .putInt(KEY_HOME_FEED_RETENTION, minutes.coerceIn(0, HOME_FEED_RETENTION_MAX_MINUTES))
+            .apply()
+    }
 
     fun setParallelBrowsingEnabled(context: Context, enabled: Boolean) {
         preferences(context).edit()
