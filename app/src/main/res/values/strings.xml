@@ -201,7 +201,8 @@
     <string name="auto_exchange_never_sync">尚未同步限购状态</string>
     <string name="auto_exchange_last_sync_format">上次同步：%1$s</string>
     <string name="auto_exchange_resource_section">兑换资源</string>
-    <string name="auto_exchange_resource_notice">只会自动兑换你手动开启的资源。月限购、终生限购资源开启时会二次确认；兑换操作不可撤销。</string>
+    <string name="auto_exchange_resource_notice">只会自动兑换你手动开启的资源。月、年、周期内和终生限购资源开启时会二次确认；兑换操作不可撤销。</string>
+    <string name="auto_exchange_game_reward">%1$s · 游戏邮件领取</string>
     <string name="auto_exchange_empty">当前没有已同步的兑换资源，请先点击“同步当前限购状态”。</string>
     <string name="auto_exchange_item_meta">消耗 %1$d 积分 · %2$s限购 %3$d/%4$d</string>
     <string name="auto_exchange_priority_value">自动兑换优先级：%1$d</string>
@@ -298,7 +299,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.3.3 Build2612132045</string>
+    <string name="version_display">V0.3.4 Build2612152023</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -319,7 +320,7 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v048_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v049_body</item>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -426,6 +427,8 @@
     <string name="bottom_menu_slide_summary">沿底栏或侧栏滑动，松手时切换到高亮的菜单。</string>
     <string name="bottom_menu_glass">菜单液态玻璃效果</string>
     <string name="bottom_menu_glass_summary">为新样式菜单及滑行高亮添加半透明玻璃质感。</string>
+    <string name="changelog_v049_body">• 适配新版社区，修复底部出现两排菜单、点击菜单无法切换页面的问题。\n• 修复从「我的」进入活动中心、积分中心或从官方设置返回后，页面与菜单选中项不一致的问题。\n• 打开「自动兑换资源」时会同步最新商品。新增每年和周期内限购支持，新商品默认不勾选。\n• 完善每日签到、福利兑换、积分明细、积分中心和升级规则的深色模式，调整展示战绩、活动中心和首页置顶标签的配色。\n• 修复深色模式下发布和回复时表情面板过亮的问题，同时调整文字格式和投票、折叠选单的配色。</string>
+    <string name="changelog_v048_title">V0.3.3 Build2612132045</string>
     <string name="changelog_v048_body">• 新增「主页保持时间」。默认 2 分钟，可在「设置 → 显示 → 浏览」调整；短时间切出去再回来，不用重新找刚才看到的贴文。\n• 主菜单隐藏和恢复时各有半秒淡入淡出。平板横屏打开预览或快速回复时，网页不会跟着侧栏突然变宽。\n• 平板平行浏览的开合更平滑。点应用内通知去看消息，返回还能接着看右栏原来的贴文，没发出去的回复也会保留。\n• 补齐多处深色模式：自己和别人评论列表里的缩略图及「回复帖子」一行、升级规则的等级对照表，以及首页和贴文里原来发黑的游戏层数。\n• 修复从历史记录退出时回错页面的问题，返回后回到「我的」。</string>
     <string name="changelog_v047_title">V0.3.2 Build2612071802</string>
     <string name="changelog_v047_body">• 「消息」的回复、获赞、关注和通知列表支持下拉刷新，刷新后保留当前分类。\n• 「通知管理」新增「消息去重修复」，可隐藏同一指挥官在同一时间发送的相同消息，不删除记录或改变已读状态。\n• 完善游戏指南、角色攻略、常驻玩法和限时玩法合集详情的深色模式。\n• 修复深色模式下「关注」页列表末尾的背景色断层。</string>

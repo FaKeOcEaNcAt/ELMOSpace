@@ -615,7 +615,8 @@ object WebInjectionScripts {
                 document.head.appendChild(style);
             }
             // 仅隐藏 home 根组件的五项底栏，不能影响消息页内部的 .content > .nav。
-            const css = '.home_main > .nav { display: none !important; }' +
+            const css = '.home_main > nav.bottom-nav, .home_main > .nav { display: none !important; }' +
+                '.home_main:has(> nav.bottom-nav) > .main_box { margin-bottom: 0 !important; }' +
                 '.home_main :is(.head, .head_pc) img.set { filter: brightness(0) invert(1) !important; }' +
                 ($opaqueHomeHeader
                     ? '.home_main > :is(.head, .head_pc) { background-color: #101214 !important; }'
@@ -638,8 +639,54 @@ object WebInjectionScripts {
         })();
         """.trimIndent()
 
+    // 活动中心等网页操作只更新 Vue 的 nav_now，不产生 URL 回调。
+    fun observeRootNav() = """
+        (function() {
+            window.__elmoStopRootNav?.();
+            let observer, frame, timer, retries = 20;
+            window.__elmoStopRootNav = () => {
+                observer?.disconnect();
+                cancelAnimationFrame(frame);
+                clearTimeout(timer);
+                delete window.__elmoStopRootNav;
+            };
+            function notify() {
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(() => window['${WebConstants.JS_BRIDGE_NAME}']?.rootNavChanged?.());
+            }
+            function bind() {
+                if (!/^\/m\/?$/.test(location.pathname)) return;
+                const root = document.querySelector('.home_main');
+                const nav = root?.querySelector(':scope > nav.bottom-nav, :scope > .nav, :scope > .pc_nav');
+                if (!nav) {
+                    if (retries-- > 0) timer = setTimeout(bind, 100);
+                    return;
+                }
+                observer?.disconnect();
+                observer = new MutationObserver(() => {
+                    if (!nav.isConnected) bind();
+                    else notify();
+                });
+                observer.observe(root, {childList:true});
+                observer.observe(nav, {subtree:true, attributes:true, attributeFilter:['aria-current','class']});
+                notify();
+            }
+            bind();
+        })();
+    """.trimIndent()
+
+    fun activeRootNavId() = """
+        (function() {
+            const root = document.querySelector('.home_main');
+            if (!root || !/^\/m\/?$/.test(location.pathname)) return 0;
+            const buttons = root.querySelectorAll(':scope > nav.bottom-nav > button');
+            if (buttons.length === 5) return Array.from(buttons).findIndex(b => b.getAttribute('aria-current') === 'page') + 1;
+            return Number(root.__vue__?.nav_now?.id) || 0;
+        })();
+    """.trimIndent()
+
     fun removeHideWebNavCss(): String =
-        "(function(){var s=document.getElementById('android-hide-web-nav-style');if(s){s.remove();}})();"
+        "(function(){window.__elmoStopRootNav?.();document.getElementById('android-hide-web-nav-style')?.remove();})();"
 
     fun animatePageBack(): String =
         """
@@ -887,23 +934,25 @@ object WebInjectionScripts {
         (function() {
             // 消息页自身也有 .nav；必须精确选择 home 根组件的五项底栏。
             const root = document.querySelector('.home_main');
-            const nav = root?.querySelector(':scope > .nav, :scope > .pc_nav');
+            const nav = root?.querySelector(':scope > nav.bottom-nav, :scope > .nav, :scope > .pc_nav');
             if (!nav) return false;
             const desktop = nav.classList.contains('pc_nav');
-            const items = desktop ? nav.querySelectorAll(':scope > .pc_nav_item') : nav.children;
-            const index = $webIndex - (desktop && $webIndex > 3 ? 2 : 1);
+            const items = desktop ? nav.querySelectorAll(':scope > .pc_nav_item') :
+                nav.matches('nav.bottom-nav') ? nav.querySelectorAll(':scope > button') : nav.children;
+            const index = $webIndex - (desktop && items.length === 4 && $webIndex > 3 ? 2 : 1);
             const item = items[index];
             if (!item) return false;
-            if (item.classList.contains('ac')) return true;
+            const active = button => button.matches('.ac, [aria-current="page"]');
+            if (active(item)) return true;
             const home = items[0];
-            if (home?.classList.contains('ac')) window.__elmoRetainedHomeScrollY = window.scrollY;
+            if (active(home)) window.__elmoRetainedHomeScrollY = window.scrollY;
             const refreshAlreadyPending = sessionStorage.getItem('flus') !== null;
             item.click();
             // Older site builds set this flag on every tab click. Keep any flag already set by the site.
             if (!refreshAlreadyPending) sessionStorage.removeItem('flus');
             if ($webIndex === 1 && root.__vue__?.nav_now?.id === 1) {
                 root.__vue__.${'$'}nextTick(() => requestAnimationFrame(() => {
-                    if (home.classList.contains('ac') && Number.isFinite(window.__elmoRetainedHomeScrollY)) {
+                    if (active(home) && Number.isFinite(window.__elmoRetainedHomeScrollY)) {
                         window.scrollTo(0, window.__elmoRetainedHomeScrollY);
                     }
                 }));
@@ -918,9 +967,11 @@ object WebInjectionScripts {
             if (location.origin !== '${WebConstants.SITE_ORIGIN}' || !/^\/m(?:\/|$)/.test(location.pathname)) return false;
             const vm = document.querySelector('.home_main')?.__vue__;
             if ($publish) {
-                if (typeof vm?.toPub !== 'function') return false;
-                if (vm.nav_now?.id === 1) window.__elmoRetainedHomeScrollY = window.scrollY;
-                vm.toPub();
+                const publish = document.querySelector('.home_main > nav.bottom-nav > button[aria-label="发布"]');
+                if (!publish && typeof vm?.toPub !== 'function') return false;
+                if (vm?.nav_now?.id === 1) window.__elmoRetainedHomeScrollY = window.scrollY;
+                if (publish) publish.click();
+                else vm.toPub();
             } else {
                 const router = (vm || document.querySelector('.main')?.__vue__)?.${'$'}router;
                 if (!router || typeof router.push !== 'function' || !router.resolve('/')?.route?.matched?.length) return false;

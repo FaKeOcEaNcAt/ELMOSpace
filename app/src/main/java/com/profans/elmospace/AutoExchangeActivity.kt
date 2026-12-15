@@ -51,6 +51,7 @@ class AutoExchangeActivity : ComponentActivity() {
 
         loadCachedItems()
         render()
+        syncNow(automatic = true)
     }
 
     private fun loadCachedItems() {
@@ -59,7 +60,7 @@ class AutoExchangeActivity : ComponentActivity() {
         )
     }
 
-    private fun syncNow() {
+    private fun syncNow(automatic: Boolean = false) {
         syncButton.isEnabled = false
         syncButton.alpha = 0.56f
         syncButton.setText(R.string.auto_exchange_syncing)
@@ -95,7 +96,7 @@ class AutoExchangeActivity : ComponentActivity() {
                             R.string.auto_exchange_score_value,
                             result.data.score
                         )
-                        Toast.makeText(
+                        if (!automatic) Toast.makeText(
                             this,
                             R.string.auto_exchange_sync_success,
                             Toast.LENGTH_SHORT
@@ -162,7 +163,7 @@ class AutoExchangeActivity : ComponentActivity() {
             isChecked = selected
             AppAccentColor.tintSwitch(this, this@AutoExchangeActivity)
             setOnCheckedChangeListener { button, checked ->
-                if (checked && item.cycle in setOf("month", "life")) {
+                if (checked && item.cycle !in setOf("day", "week")) {
                     button.isChecked = false
                     confirmLongCycleSelection(item)
                 } else {
@@ -177,13 +178,14 @@ class AutoExchangeActivity : ComponentActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (4 * density).toInt() }
-            text = getString(
+            val details = getString(
                 R.string.auto_exchange_item_meta,
                 item.useScore,
                 item.cycleLabel,
                 item.remainingCount,
                 item.maxExchangeCount
             )
+            text = if (item.rewardType == 1) getString(R.string.auto_exchange_game_reward, details) else details
             setTextColor(ContextCompat.getColor(this@AutoExchangeActivity, R.color.nav_unselected))
             textSize = 12f
         })

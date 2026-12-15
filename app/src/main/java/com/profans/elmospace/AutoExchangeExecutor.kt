@@ -43,7 +43,8 @@ object AutoExchangeExecutor {
             if (neededCount <= 0) {
                 outcomes += ExchangeOutcome.alreadySatisfied(
                     item.displayName,
-                    targetCount
+                    targetCount,
+                    item.cycle == "day"
                 )
                 return@forEach
             }
@@ -169,8 +170,9 @@ object AutoExchangeExecutor {
             fun skipped(name: String, reason: String) =
                 ExchangeOutcome(failedText = "$name（$reason）")
 
-            fun alreadySatisfied(name: String, targetCount: Int) =
-                ExchangeOutcome(satisfiedText = "$name 今日目标 ${targetCount} 个，今日已完成目标")
+            fun alreadySatisfied(name: String, targetCount: Int, daily: Boolean) =
+                ExchangeOutcome(satisfiedText = if (daily) "$name 今日目标 ${targetCount} 个，今日已完成目标"
+                    else "$name 本限购周期已兑换")
 
             fun forItem(
                 name: String,

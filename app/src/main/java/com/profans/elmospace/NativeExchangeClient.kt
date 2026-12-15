@@ -16,7 +16,8 @@ data class ExchangeItem(
     val useScore: Int,
     val exchangeCount: Int,
     val maxExchangeCount: Int,
-    val cycle: String
+    val cycle: String,
+    val rewardType: Int = 0
 ) {
     val displayName: String = "$itemName*$itemCount"
     val remainingCount: Int = (maxExchangeCount - exchangeCount).coerceAtLeast(0)
@@ -24,6 +25,8 @@ data class ExchangeItem(
         "day" -> "每日"
         "week" -> "每周"
         "month" -> "每月"
+        "year" -> "每年"
+        "period" -> "周期内"
         "life" -> "终生"
         else -> "未知周期"
     }
@@ -106,6 +109,7 @@ object NativeExchangeClient {
                 JSONObject()
                     .put("exchange_id", item.exchangeId)
                     .put("item_type", item.itemType)
+                    .put("reward_type", item.rewardType)
                     .put("item_name", item.itemName)
                     .put("item_count", item.itemCount)
                     .put("use_score", item.useScore)
@@ -130,6 +134,7 @@ object NativeExchangeClient {
                     ExchangeItem(
                         exchangeId = item.optInt("exchange_id"),
                         itemType = item.optInt("item_type"),
+                        rewardType = item.optInt("reward_type"),
                         itemName = item.optString("item_name"),
                         itemCount = item.optInt("item_count"),
                         useScore = item.optInt("use_score"),

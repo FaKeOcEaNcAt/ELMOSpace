@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     private var officialFeatureReached = false
     private var officialFeatureTargetPath: String? = null
     private var officialFeatureOriginTab = TAB_MINE
+    private var officialRootIndex = -1
     private var officialFeatureTransitionPending = false
     private lateinit var homeNavigationMotion: HomeNavigationMotion
     private lateinit var pageNavigationMotion: PageNavigationMotion
@@ -226,6 +227,16 @@ class MainActivity : ComponentActivity() {
         }
 
         val restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null
+        if (restored) {
+            savedInstanceState?.getBundle(STATE_OFFICIAL_VISIT)?.let { visit ->
+                returnToNativeSettingsPending = true
+                officialFeatureTargetPath = visit.getString("target")
+                officialFeatureReached = visit.getBoolean("reached")
+                officialSettingsVisible = visit.getBoolean("allowSettings")
+                officialRootIndex = visit.getInt("rootIndex", -1)
+                officialFeatureOriginTab = selectedTab
+            }
+        }
         val openedMessages = openCommunityMessageIntent(intent)
         if (!openedMessages && !restored) {
             val initialTargetUrl = getTrustedIntentTarget(intent)
@@ -235,7 +246,8 @@ class MainActivity : ComponentActivity() {
             } else {
                 webView.loadUrl(HOME_URL)
             }
-        } else if (!openedMessages && selectedTab in setOf(TAB_FOLLOW, TAB_MESSAGES, TAB_MINE)) {
+        } else if (!openedMessages && !returnToNativeSettingsPending && isRootUrl(webView.url) &&
+            selectedTab in setOf(TAB_FOLLOW, TAB_MESSAGES, TAB_MINE)) {
             // Vue 的根页内部 Tab 不属于 WebView 历史，Activity 重建后需要主动恢复。
             pendingRootTab = selectedTab
             webView.post { clickWebNavItem(selectedTab, CLICK_RETRY_COUNT) }
@@ -302,11 +314,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun prepareIntentNavigation(intent: Intent, targetUrl: String) {
+        ++rootTabRequestId
+        pendingRootTab = null
+        pendingMessageType = null
+        intent.removeExtra(EXTRA_OPEN_URL)
         officialSettingsVisible =
             intent.getBooleanExtra(EXTRA_ALLOW_OFFICIAL_SETTINGS, false) && isSettingsUrl(targetUrl)
         returnToNativeSettingsPending =
             intent.getBooleanExtra(EXTRA_RETURN_TO_NATIVE_SETTINGS, false)
         if (returnToNativeSettingsPending) {
+            officialRootIndex = if (isRootUrl(webView.url)) webView.copyBackForwardList().currentIndex else -1
             officialFeatureOriginTab = selectedTab.takeIf { it != TAB_PUBLISH } ?: TAB_MINE
             prepareOfficialFeatureTransition()
         }
@@ -726,6 +743,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openRootTab(tab: Int, messageType: CommunityMessageType? = null, retainTabletSplit: Boolean = false) {
+        if (returnToNativeSettingsPending) {
+            clearOfficialVisit()
+            resetWebViewVisualState()
+        }
         val requestId = ++rootTabRequestId
         pendingMessageType = messageType
         homeNavigationMotion.cancel()
@@ -917,7 +938,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (view.url == url) mainPageLoading = false
+            if (view.url != url) return
+            mainPageLoading = false
             FeedbackLog.add(this@MainActivity, feedbackPage(url), FeedbackLog.Event.OPENED)
             verifyMainFrameHasVisibleContent(url)
             updateNativeChrome(url)
@@ -958,18 +980,26 @@ class MainActivity : ComponentActivity() {
             injectBrowsingHistoryCollector(url)
             markOfficialFeatureReached(url)
             if (shouldReturnToNativeSettings(url)) {
-                returnToNativeSettings(resetWebViewToHome = false)
-                return
+                // 官方“退出登录”在 /set 上 push 新首页，普通返回则回到访问设置前的历史项。
+                val history = view.copyBackForwardList()
+                val previous = history.currentIndex - 1
+                if (officialSettingsVisible && isSettingsUrl(lastMasterUrl) &&
+                    previous > officialRootIndex && isSettingsUrl(history.getItemAtIndex(previous)?.url)
+                ) {
+                    clearOfficialVisit()
+                    restoreRootTabBehindSettings(TAB_HOME)
+                    // 不清空整条历史；系统返回时跳过已退出的设置页。
+                } else {
+                    returnToNativeSettings(resetWebViewToHome = false)
+                }
             }
             if (isSettingsUrl(url) && !officialSettingsVisible) {
                 openNativeSettings()
                 if (view.canGoBack()) view.goBack() else view.loadUrl(HOME_URL)
                 return
             }
-            if (!isSettingsUrl(url)) officialSettingsVisible = false
-            if (selectedTab == TAB_MINE && pendingRootTab == null && isRootUrl(url) && !isRootUrl(lastMasterUrl)) {
-                pendingRootTab = TAB_MINE
-            }
+            // SPA 返回时由官网 keep-alive 和 hash_flag 决定实际栏目，不能强制切回“我的”。
+            if (!isSettingsUrl(url) && !returnToNativeSettingsPending) officialSettingsVisible = false
             updateNativeChrome(url)
             communitySurface.applyWebHeader()
             if (!mainPageLoading) {
@@ -1239,7 +1269,7 @@ class MainActivity : ComponentActivity() {
             openNativeSettings()
             return true
         }
-        officialSettingsVisible = false
+        if (!returnToNativeSettingsPending) officialSettingsVisible = false
         if (isInternalAppUri(uri) || normalizedInternalUri != null) return false
         openExternalUrl(uri)
         return true
@@ -1294,26 +1324,35 @@ class MainActivity : ComponentActivity() {
         return returnToNativeSettingsPending && officialFeatureReached && isRootUrl(url)
     }
 
-    private fun returnToNativeSettings(resetWebViewToHome: Boolean) {
-        val categoryScrollY = intent.getIntExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y, 0)
+    private fun clearOfficialVisit() {
         intent.removeExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y)
+        intent.removeExtra(EXTRA_RETURN_TO_NATIVE_SETTINGS)
+        intent.removeExtra(EXTRA_ALLOW_OFFICIAL_SETTINGS)
         returnToNativeSettingsPending = false
         officialFeatureReached = false
         officialFeatureTargetPath = null
         officialSettingsVisible = false
+        officialRootIndex = -1
+    }
+
+    private fun returnToNativeSettings(resetWebViewToHome: Boolean) {
+        val categoryScrollY = intent.getIntExtra(EXTRA_SETTINGS_CATEGORY_SCROLL_Y, 0)
+        val originIndex = officialRootIndex
+        clearOfficialVisit()
+        if (officialFeatureTransitionPending) resetWebViewVisualState()
         restoreRootTabBehindSettings(officialFeatureOriginTab)
         if (resetWebViewToHome && !isRootUrl(webView.url)) {
-            webView.loadUrl(HOME_URL)
-        } else if (isRootUrl(webView.url) && pendingRootTab != null) {
-            webView.post {
-                injectHideWebNavCss()
-                clickWebNavItem(officialFeatureOriginTab, CLICK_RETRY_COUNT)
-            }
+            val history = webView.copyBackForwardList()
+            val offset = originIndex - history.currentIndex
+            if (originIndex >= 0 && offset < 0 && isRootUrl(history.getItemAtIndex(originIndex)?.url) &&
+                webView.canGoBackOrForward(offset)
+            ) webView.goBackOrForward(offset) else webView.loadUrl(HOME_URL)
         }
         openNativeSettings(categoryScrollY)
     }
 
     private fun restoreRootTabBehindSettings(tab: Int) {
+        ++rootTabRequestId
         val rootTab = tab.takeIf { it in setOf(TAB_HOME, TAB_FOLLOW, TAB_MESSAGES, TAB_MINE) }
             ?: TAB_MINE
         selectedTab = rootTab
@@ -2413,12 +2452,6 @@ class MainActivity : ComponentActivity() {
                         border-color: #555b61 !important;
                         color: #f3f1ed !important;
                     }
-                    .t_box, .t_box span {
-                        color: #111111 !important;
-                    }
-                    .items .item .p_name {
-                        color: #111111 !important;
-                    }
                     .sign, .task, .sign .gift_box, .task .task_item {
                         background-color: #1a1d20 !important;
                         border-color: rgba(255,255,255,.13) !important;
@@ -2528,6 +2561,12 @@ class MainActivity : ComponentActivity() {
                         background-color: transparent !important;
                         color: #c6c3be !important;
                     }
+                    .home_main .index_con .index_news .index_news_item > span:first-child {
+                        color: #ffab72 !important;
+                        -webkit-text-fill-color: currentColor !important;
+                        border-color: #ed904f !important;
+                        background: transparent !important;
+                    }
                     .index_news .van-tab--active,
                     .index_news .van-tab--active .van-tab__text {
                         color: $accentHex !important;
@@ -2537,32 +2576,6 @@ class MainActivity : ComponentActivity() {
                     .index_news [class*="type"] {
                         background-color: rgba(255,255,255,.08) !important;
                         color: #f3f1ed !important;
-                    }
-                    .t_box, .t_box > div {
-                        background-color: #1a1d20 !important;
-                        background-image: none !important;
-                        border-color: rgba(255,255,255,.16) !important;
-                        color: #f3f1ed !important;
-                        box-shadow: 0 0 18px rgba(0,0,0,.38) !important;
-                    }
-                    .t_box span, .t_box p, .t_box div {
-                        background-color: transparent !important;
-                        color: #f3f1ed !important;
-                    }
-                    .content_rule {
-                        background-color: #1a1d20 !important;
-                        background-image: none !important;
-                        border-color: rgba(255,255,255,.13) !important;
-                        color: #f3f1ed !important;
-                    }
-                    .content_rule p, .content_rule b, .content_rule span,
-                    .content_rule div {
-                        background-color: transparent !important;
-                        color: #f3f1ed !important;
-                    }
-                    .content_rule img {
-                        background-color: #f5f5f5 !important;
-                        filter: none !important;
                     }
                     .box {
                         background-color: #1a1d20 !important;
@@ -2919,54 +2932,8 @@ class MainActivity : ComponentActivity() {
                         color: #9ed2ff !important;
                         -webkit-text-fill-color: currentColor !important;
                     }
-                    .sign-in-panel.is-mobile, .sign-in-panel .sign-panel-sheet {
-                        background-color: #101214 !important;
-                        color: #f3f1ed !important;
-                    }
-                    .sign-in-panel .sign-panel-sheet {
-                        background-blend-mode: normal, multiply !important;
-                    }
-                    .sign-in-panel .sign-panel-body,
-                    .sign-in-panel .sign-limited,
-                    .sign-in-panel .sign-panel-placeholder .sign-panel-load-status,
-                    .sign-dialog, .sign-share-popup .sign-share-copy {
-                        background-color: #1a1d20 !important;
-                        color: #f3f1ed !important;
-                    }
-                    .sign-dialog, .sign-dialog::before {
-                        background-image: none !important;
-                        border-image: none !important;
-                    }
-                    .sign-dialog-popup.van-popup {
-                        background-color: transparent !important;
-                    }
-                    .sign-in-panel .sign-month-heading, .sign-dialog .sign-recommendations a {
-                        border-color: rgba(255,255,255,.16) !important;
-                    }
-                    .sign-in-panel .sign-limited-rewards > button.sign-reward,
-                    .sign-in-panel .sign-month-rewards > button.sign-reward,
-                    .sign-dialog .sign-recommendations a:not(.sign-more-link),
-                    .sign-in-panel .sign-panel-placeholder .sign-placeholder-bar,
-                    .sign-in-panel .sign-panel-placeholder .sign-placeholder-block {
-                        background-color: #292e33 !important;
-                    }
-                    .sign-in-panel .sign-reward.is-current {
-                        box-shadow: inset 0 0 0 2px $accentHex !important;
-                    }
-                    .sign-in-panel .sign-activity-time, .sign-dialog .sign-dialog-caption,
-                    .sign-dialog td, .sign-dialog .sign-recommendation-meta {
-                        color: #bbbebf !important;
-                    }
-                    .sign-in-panel .sign-month-heading strong, .sign-dialog strong,
-                    .sign-dialog .sign-score button, .sign-dialog .sign-more-link {
-                        color: $accentHex !important;
-                    }
-                    .sign-dialog .sign-score button {
-                        background-color: #292e33 !important;
-                    }
-                    .sign-dialog .sign-feedback {
-                        color: #ffab90 !important;
-                    }
+                    ${WebDarkThemeStyles.DAILY_SIGN}
+                    ${WebDarkThemeStyles.STICKER_PANEL}
                 `;
                 if (/^\/m(?:\/threadInfo)?\/?$/.test(location.pathname)) {
                     style.textContent += `
@@ -2985,18 +2952,6 @@ class MainActivity : ComponentActivity() {
                             background: #22262a !important;
                             border-color: $accentHex !important;
                             color: #f3f1ed !important;
-                        }
-                        .van-popup > .emoji_types {
-                            background-color: #292d31 !important;
-                        }
-                        .van-popup > .emoji_types > div > .ac {
-                            background-color: $accentHex !important;
-                        }
-                        .van-popup:has(> .emoji_types) > .van-action-sheet__cancel {
-                            color: #f3f1ed !important;
-                        }
-                        .van-popup:has(> .emoji_types) > .van-action-sheet__cancel::before {
-                            background-color: rgba(255,255,255,.12) !important;
                         }
                     `;
                 }
@@ -3017,6 +2972,7 @@ class MainActivity : ComponentActivity() {
                         }
                     `;
                 }
+                style.textContent += `${WebDarkThemeStyles.PROFILE_AND_PLAYING}`;
                 if (path === '/m/fans') style.textContent += `${WebDarkThemeStyles.FAN_FOLLOW_LABEL}`;
                 if (path === '/m' || path === '/m/user') {
                     style.textContent += `${WebDarkThemeStyles.PROFILE_COMMENTS}`;
@@ -3027,11 +2983,13 @@ class MainActivity : ComponentActivity() {
                 if (/^\/m\/?$/.test(location.pathname)) {
                     style.textContent += `${WebDarkThemeStyles.MY_GAME_CARD}`;
                     style.textContent += `
-                        .home_main:has(> .nav > div:nth-child(2).ac, > .pc_nav > div:nth-of-type(2).ac) > .main_box {
+                        .home_main:has(> nav.bottom-nav > button[aria-label="关注"][aria-current="page"], > .nav > div:nth-child(2).ac, > .pc_nav > div:nth-of-type(2).ac) > .main_box {
                             background-color: #101214 !important;
                         }
-                        .content .list_1:has(> .tab-list) {
+                        .home_main .content .list_1:has(> .tab-list),
+                        .home_main .content .list_1 :is(.tab-list, .card_item_1, .card_t, .card_tr, .card_tit) {
                             background-color: #1a1d20 !important;
+                            color: #f3f1ed !important;
                         }
                         .content .list_1 > .tab-list > .tab-item {
                             color: #c6c3be !important;
@@ -3057,7 +3015,7 @@ class MainActivity : ComponentActivity() {
                         .content .list_1 .card_t .badge-status {
                             color: #20150d !important;
                         }
-                        .content .list_1 .card_t :is(.badge-ended, .badge-not-started) {
+                        .home_main .content .list_1 .card_t .card_tr .time-badge .badge-status:is(.badge-ended, .badge-not-started) {
                             background-color: #464c52 !important;
                             color: #f3f1ed !important;
                         }
@@ -3085,9 +3043,25 @@ class MainActivity : ComponentActivity() {
                         }
                     `;
                 }
-                if (path === '/m/points_rule') style.textContent += `${WebDarkThemeStyles.POINTS_LEVEL_TABLE_DIMMING}`;
+                if (path === '/m/points') style.textContent += `${WebDarkThemeStyles.POINTS_CENTER}`;
+                if (path === '/m/points_log') style.textContent += `${WebDarkThemeStyles.POINTS_RECORDS}`;
+                if (path === '/m/points_rule') style.textContent += `${WebDarkThemeStyles.POINTS_RULES}`;
                 if (/^\/m\/exchange\/?$/.test(location.pathname)) {
                     style.textContent += `
+                        .content > .t_box {
+                            background: transparent !important;
+                            box-shadow: none !important;
+                        }
+                        .content > .t_box > :is(a, div) {
+                            background: var(--elmo-web-surface) !important;
+                            color: var(--elmo-web-text) !important;
+                            box-shadow: inset 0 0 0 1px var(--elmo-web-divider) !important;
+                        }
+                        .content > .t_box > :is(a, div) > span {
+                            background: transparent !important;
+                            color: var(--elmo-web-text) !important;
+                        }
+                        .content > .t_box .right { filter: brightness(0) invert(.8) !important; }
                         .content .items > .item {
                             isolation: isolate;
                         }
@@ -3100,6 +3074,19 @@ class MainActivity : ComponentActivity() {
                             background-color: rgba(25,28,32,.19);
                             pointer-events: none;
                         }
+                        .content .items > .item :is(.p_name, .p_time) {
+                            background: transparent !important;
+                            color: #182329 !important;
+                            -webkit-text-fill-color: currentColor !important;
+                        }
+                        .content .items > .item > .limit {
+                            background: #a7440c !important;
+                            color: #fff !important;
+                        }
+                        .content .items > .item > .price {
+                            color: #fff !important;
+                        }
+                        .content .items > .item > .item-body > img,
                         .content .items > .item > img,
                         .content > .mask > :is(.icon_box, .get_box) > img {
                             filter: brightness(.86) !important;
@@ -3377,6 +3364,13 @@ class MainActivity : ComponentActivity() {
         private fun isCurrentSource(allowSuspended: Boolean = false): Boolean = !isDestroyed &&
             (detailSource == null || (detailSource === tabletParallelBrowser.detailWebView &&
                 (allowSuspended || !tabletParallelBrowser.hasSuspendedSplit)))
+
+        @JavascriptInterface
+        fun rootNavChanged() {
+            if (!allowTabletRouting || detailSource != null) return
+            runOnUiThread { syncTabFromWeb() }
+        }
+
         @JavascriptInterface
         fun openNativeSettings() {
             if (!allowTabletRouting) return
@@ -3714,7 +3708,7 @@ class MainActivity : ComponentActivity() {
                 opaqueHomeHeader = tabletParallelBrowser.hasVisibleSplit || tabletParallelBrowser.isFullscreenDetail,
                 alignTabletFeedTabs = isParallelBrowsingActive(),
                 nativeHeaderCssPx = communitySurface.headerCssHeight
-            ),
+            ) + WebInjectionScripts.observeRootNav(),
             null
         )
     }
@@ -3765,6 +3759,31 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(WebInjectionScripts.removeTabletThreadSplitInterceptor(), null)
     }
 
+    private fun syncTabFromWeb() {
+        fun ready() = !isDestroyed && !isFinishing && !mainPageLoading && pendingRootTab == null &&
+            !returnToNativeSettingsPending && selectedTab != TAB_PUBLISH && isRootUrl(webView.url)
+        if (!ready()) return
+        val requestId = rootTabRequestId
+        webView.evaluateJavascript(WebInjectionScripts.activeRootNavId()) { value ->
+            if (!ready() || requestId != rootTabRequestId) return@evaluateJavascript
+            val tab = (value.toIntOrNull() ?: return@evaluateJavascript) - 1
+            if (tab !in TAB_HOME..TAB_MINE || tab == TAB_PUBLISH || tab == selectedTab) return@evaluateJavascript
+            ++rootTabRequestId
+            pendingMessageType = null
+            selectedTab = tab
+            selectNativeTab(tab)
+            homePullRefresh.cancelPull()
+            updateNativeChrome(webView.url)
+            if (tab == TAB_HOME) {
+                injectHomeSliderFix()
+                injectTabletThreadSplitInterceptor()
+            } else {
+                removeTabletThreadSplitInterceptor()
+                if (tab == TAB_MINE) injectNativeSettingsShortcut()
+            }
+        }
+    }
+
     private fun clickWebNavItem(tab: Int, attemptsRemaining: Int) {
         if (!isRootUrl(webView.url) || pendingRootTab != tab) return
         val requestId = rootTabRequestId
@@ -3783,6 +3802,7 @@ class MainActivity : ComponentActivity() {
                 if (tab == TAB_MINE) injectNativeSettingsShortcut()
                 syncFeedImagePreloader()
                 syncHomeFeedRetention(webView.url)
+                webView.postOnAnimation { if (requestId == rootTabRequestId) syncTabFromWeb() }
             } else if (attemptsRemaining > 1 && pendingRootTab == tab) {
                 webView.postDelayed(
                     { if (rootTabRequestId == requestId) clickWebNavItem(tab, attemptsRemaining - 1) },
@@ -3790,6 +3810,7 @@ class MainActivity : ComponentActivity() {
                 )
             } else {
                 pendingRootTab = null
+                syncTabFromWeb()
             }
         }
     }
@@ -4062,6 +4083,14 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         webView.saveState(outState)
         outState.putInt(STATE_SELECTED_TAB, selectedTab)
+        if (returnToNativeSettingsPending) {
+            outState.putBundle(STATE_OFFICIAL_VISIT, Bundle().apply {
+                putString("target", officialFeatureTargetPath)
+                putBoolean("reached", officialFeatureReached)
+                putBoolean("allowSettings", officialSettingsVisible)
+                putInt("rootIndex", officialRootIndex)
+            })
+        }
         outState.putBoolean(STATE_STARTUP_UPDATE_CHECK_PENDING, startupUpdateCheckPending)
         outState.putBoolean(STATE_THEME_FADE, restartWithThemeFade)
         super.onSaveInstanceState(outState)
@@ -4110,6 +4139,14 @@ class MainActivity : ComponentActivity() {
         if (returnToNativeSettingsPending && officialFeatureReached) {
             returnToNativeSettings(resetWebViewToHome = true)
             return
+        }
+        if (isRootUrl(webView.url) && !returnToNativeSettingsPending) {
+            val history = webView.copyBackForwardList()
+            val previous = history.currentIndex - 1
+            if (previous >= 0 && isSettingsUrl(history.getItemAtIndex(previous)?.url)) {
+                finishAfterTransition()
+                return
+            }
         }
         if (webView.canGoBack()) {
             val navigate = {
@@ -4185,6 +4222,7 @@ class MainActivity : ComponentActivity() {
         private const val MOBILE_DATA_WARNING_VISIBLE_MS = 3500L
         private const val MAX_SIGN_AUTH_TOKEN_LENGTH = 8_192
         private const val STATE_SELECTED_TAB = "selected_tab"
+        private const val STATE_OFFICIAL_VISIT = "official_visit"
         private const val STATE_STARTUP_UPDATE_CHECK_PENDING = "startup_update_check_pending"
         private const val STATE_THEME_FADE = "main_theme_fade"
         private const val THEME_FADE_TIMEOUT_MS = 1_200L
