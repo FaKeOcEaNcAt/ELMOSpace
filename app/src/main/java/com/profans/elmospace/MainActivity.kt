@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     private var messageReplyOverlayVisible = false
     private var lastFailedUrl = HOME_URL
     private var autoSignInInFlight = false
+    private var signNavigationRevision = 0L
     private var autoSignInResolvedForLaunch = false
     private var autoSignInLoggedOutNoticeShown = false
     private var signRefreshNoticePending = false
@@ -357,6 +358,8 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized) {
             applyBottomMenuSettings()
             applyAccentColor()
+            watchCommunityWrites(webView)
+            tabletParallelBrowser.detailWebView?.let { watchCommunityWrites(it) }
             injectDarkModeStyles(webView.url)
             injectEnhancedLikeInteraction(webView.url)
             syncTabletBrowsingMode()
@@ -364,7 +367,7 @@ class MainActivity : ComponentActivity() {
             if (isRootUrl(webView.url)) {
                 injectMessageListDedupe()
                 injectHideWebNavCss()
-                injectHomeSliderFix()
+                injectHomeEnhancements()
                 if (selectedTab == TAB_MINE) injectNativeSettingsShortcut()
             }
             syncFeedImagePreloader()
@@ -945,6 +948,7 @@ class MainActivity : ComponentActivity() {
             updateNativeChrome(url)
             communitySurface.applyWebHeader()
             injectImagePreviewObserver()
+            watchCommunityWrites(view)
             injectDarkModeStyles(url)
             injectEnhancedLikeInteraction(url)
             injectThreadShareInterceptor(url)
@@ -954,6 +958,7 @@ class MainActivity : ComponentActivity() {
             finishOfficialFeatureTransitionIfNeeded(url)
             revealHomeNavigationWhenDrawn(url)
             syncAnimatedPageBack(url)
+            syncSearchCancel(url)
 
             if (!pageHasMainFrameError) {
                 errorOverlay.visibility = View.GONE
@@ -963,7 +968,7 @@ class MainActivity : ComponentActivity() {
                 injectMessageListDedupe()
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
-                injectHomeSliderFix()
+                injectHomeEnhancements()
                 injectTabletThreadSplitInterceptor()
                 pendingRootTab?.let { clickWebNavItem(it, CLICK_RETRY_COUNT) }
                 showSignRefreshNoticeIfPending()
@@ -1007,11 +1012,12 @@ class MainActivity : ComponentActivity() {
                 revealHomeNavigationWhenDrawn(url)
             }
             syncAnimatedPageBack(url)
+            syncSearchCancel(url)
             if (isRootUrl(url)) {
                 injectMessageListDedupe()
                 injectHideWebNavCss()
                 injectNativeSettingsShortcut()
-                injectHomeSliderFix()
+                injectHomeEnhancements()
                 injectTabletThreadSplitInterceptor()
                 if (!mainPageLoading) pendingRootTab?.let { clickWebNavItem(it, CLICK_RETRY_COUNT) }
             } else {
@@ -1232,7 +1238,14 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun watchCommunityWrites(view: WebView) {
+        if (isInternalMobileUri(Uri.parse(view.url ?: return))) {
+            view.evaluateJavascript(WebInjectionScripts.watchCommunityWrites(CommunityPlan.active(this)), null)
+        }
+    }
+
     private fun injectTabletDetailScripts(targetWebView: WebView, url: String) {
+        watchCommunityWrites(targetWebView)
         injectDarkModeStyles(url, targetWebView)
         injectImagePreviewObserver(targetWebView)
         injectEnhancedLikeInteraction(url, targetWebView)
@@ -1462,6 +1475,13 @@ class MainActivity : ComponentActivity() {
                     uri.getQueryParameter("id") == shortcut.getQueryParameter("id")
             } == true
 
+    private fun syncSearchCancel(url: String) {
+        val uri = Uri.parse(url)
+        if (isInternalMobileUri(uri) && uri.path?.trimEnd('/') == "/m/search") {
+            webView.evaluateJavascript(WebInjectionScripts.searchCancelBack(), null)
+        }
+    }
+
     private fun syncAnimatedPageBack(url: String) {
         val uri = Uri.parse(url)
         if (isThreadInfoUri(uri) || isShortcutPage(uri)) {
@@ -1560,6 +1580,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (lastMasterUrl != url) signNavigationRevision++
         lastMasterUrl = url
         if (isRootUrl(url)) activeHomeShortcut = null
         if (!isRootUrl(url)) {
@@ -2590,15 +2611,14 @@ class MainActivity : ComponentActivity() {
                     }
                     .types .type,
                     .content .type,
-                    .content .van-button--default {
+                    .content .van-button--default:not(.van-dialog__confirm, .van-dialog__cancel) {
                         background-color: #272b2f !important;
                         background-image: none !important;
                         border-color: rgba(255,255,255,.18) !important;
                         color: #f3f1ed !important;
                     }
                     .types .type.ac,
-                    .content .type.ac,
-                    .content .van-button--primary {
+                    .content .type.ac {
                         background-color: $accentHex !important;
                         border-color: $accentHex !important;
                         color: #ffffff !important;
@@ -2934,6 +2954,27 @@ class MainActivity : ComponentActivity() {
                     }
                     ${WebDarkThemeStyles.DAILY_SIGN}
                     ${WebDarkThemeStyles.STICKER_PANEL}
+                    html body i.reply-label {
+                        color: var(--elmo-web-muted) !important;
+                        -webkit-text-fill-color: currentColor !important;
+                        background: transparent !important;
+                    }
+                    html body button.van-button :is(.van-button__content, .van-button__text),
+                    html body :is(.van-dialog, .van-popup, .mask) button.van-button :is(.van-button__content, .van-button__text) {
+                        background: transparent !important;
+                        color: inherit !important;
+                        -webkit-text-fill-color: currentColor !important;
+                        box-shadow: none !important;
+                    }
+                    :is(.mask, .van-popup, .van-dialog) button.van-button--default:not(.van-dialog__confirm, .van-dialog__cancel) {
+                        background: var(--elmo-web-placeholder) !important;
+                        border-color: var(--elmo-web-divider) !important;
+                        color: var(--elmo-web-text) !important;
+                    }
+                    .van-dialog .van-dialog__footer .van-button {
+                        background: var(--elmo-web-surface) !important;
+                    }
+                    .van-dialog .van-dialog__footer .van-dialog__cancel { color: var(--elmo-web-text) !important; }
                 `;
                 if (/^\/m(?:\/threadInfo)?\/?$/.test(location.pathname)) {
                     style.textContent += `
@@ -2947,11 +2988,6 @@ class MainActivity : ComponentActivity() {
                         }
                         .van-popup.comment-compose-popup > .reply_con {
                             background-color: #1a1d20 !important;
-                        }
-                        .van-popup.comment-compose-popup > .reply_con .btns > .van-button {
-                            background: #22262a !important;
-                            border-color: $accentHex !important;
-                            color: #f3f1ed !important;
                         }
                     `;
                 }
@@ -3572,8 +3608,22 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun communityWriteSucceeded(topic: Boolean) {
+            runOnUiThread {
+                val source = detailSource ?: webView
+                if (!isCurrentSource() || !CommunityPlan.active(this@MainActivity) ||
+                    !isInternalMobileUri(Uri.parse(source.url ?: return@runOnUiThread))) return@runOnUiThread
+                source.evaluateJavascript(CommunityNotificationMonitor.READ_SESSION_TOKEN) { value ->
+                    val token = CommunityNotificationMonitor.decodeToken(value) ?: return@evaluateJavascript
+                    if (isCurrentSource()) CommunityPlan.posted(this@MainActivity, token, topic)
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun onSignAuthTokenDetected(token: String) {
             if (token.isNotBlank() && token.length <= MAX_SIGN_AUTH_TOKEN_LENGTH) {
+                if (allowTabletRouting) runOnUiThread { CommunityPlan.accountChanged(this@MainActivity, token) }
                 if (AppPreferences.setSignAuthToken(applicationContext, token)) {
                     enableScheduledSignInAfterFirstLogin()
                 }
@@ -3582,53 +3632,55 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun onSignAuthTokenMissing() {
+            if (allowTabletRouting) runOnUiThread { CommunityPlan.accountChanged(this@MainActivity, "") }
             AppPreferences.clearSignAuthToken(applicationContext)
         }
 
-        @JavascriptInterface
-        fun onAutoSignInResult(result: String) {
-            runOnUiThread {
-                autoSignInInFlight = false
-                when (result) {
-                    AutoSignInScript.RESULT_SUCCESS -> {
-                        autoSignInResolvedForLaunch = true
-                        Toast.makeText(
-                            this@MainActivity,
-                            R.string.auto_sign_in_success,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        // 重新加载一次，使网页自身的“已签到”状态与服务端保持一致。
-                        if (AppPreferences.isRefreshHomeAfterSignInEnabled(this@MainActivity)) {
-                            webView.postDelayed(
-                                {
-                                    if (isRootUrl(webView.url) && tabletParallelBrowser.detailWebView == null) {
-                                        signRefreshNoticePending =
-                                            !AppPreferences.isSignRefreshNoticeAcknowledged(
-                                                this@MainActivity
-                                            )
-                                        webView.reload()
-                                    }
-                                },
-                                AUTO_SIGN_RELOAD_DELAY_MS
-                            )
-                        }
-                    }
-                    AutoSignInScript.RESULT_NOT_LOGGED_IN -> {
-                        AppPreferences.clearSignAuthToken(this@MainActivity)
-                        // 登录成功回到根页后再尝试，不在 Android 侧处理登录态。
-                        autoSignInResolvedForLaunch = false
-                        if (!autoSignInLoggedOutNoticeShown) {
-                            autoSignInLoggedOutNoticeShown = true
-                            Toast.makeText(
-                                this@MainActivity,
-                                R.string.auto_sign_in_login_required,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    else -> autoSignInResolvedForLaunch = true
+    }
+
+    private fun handleStartupSign(result: NativeSignInClient.Result, revision: Long, request: Int) {
+        autoSignInInFlight = false
+        when (result) {
+            is NativeSignInClient.Result.SignedWithScore, NativeSignInClient.Result.SignedWithoutScore -> {
+                autoSignInResolvedForLaunch = true
+                Toast.makeText(
+                    this@MainActivity,
+                    R.string.auto_sign_in_success,
+                    Toast.LENGTH_SHORT
+                ).show()
+                // 重新加载一次，使网页自身的“已签到”状态与服务端保持一致。
+                if (AppPreferences.isRefreshHomeAfterSignInEnabled(this@MainActivity)) {
+                    webView.postDelayed(
+                        {
+                            if (!isDestroyed && !isFinishing && feedPreloadForeground && revision == signNavigationRevision &&
+                                request == rootTabRequestId && canRefreshRetainedHome() &&
+                                AppPreferences.isRefreshHomeAfterSignInEnabled(this@MainActivity) &&
+                                tabletParallelBrowser.detailWebView == null) {
+                                signRefreshNoticePending =
+                                    !AppPreferences.isSignRefreshNoticeAcknowledged(
+                                        this@MainActivity
+                                    )
+                                webView.reload()
+                            }
+                        },
+                        AUTO_SIGN_RELOAD_DELAY_MS
+                    )
                 }
             }
+            NativeSignInClient.Result.LoginInvalid -> {
+                AppPreferences.clearSignAuthToken(this@MainActivity)
+                // 登录成功回到根页后再尝试，不在 Android 侧处理登录态。
+                autoSignInResolvedForLaunch = false
+                if (!autoSignInLoggedOutNoticeShown) {
+                    autoSignInLoggedOutNoticeShown = true
+                    Toast.makeText(
+                        this@MainActivity,
+                        R.string.auto_sign_in_login_required,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            else -> autoSignInResolvedForLaunch = true
         }
     }
 
@@ -3647,10 +3699,31 @@ class MainActivity : ComponentActivity() {
         if (autoSignInInFlight || autoSignInResolvedForLaunch || !isRootUrl(webView.url)) return
         autoSignInInFlight = true
 
-        webView.evaluateJavascript(
-            AutoSignInScript.build(JS_BRIDGE_NAME, "onAutoSignInResult"),
-            null
-        )
+        val revision = signNavigationRevision
+        val request = rootTabRequestId
+        webView.evaluateJavascript(CommunityNotificationMonitor.READ_SESSION_TOKEN) { value ->
+            val token = CommunityNotificationMonitor.decodeToken(value)
+            if (isDestroyed || value == null || value == "null") {
+                autoSignInInFlight = false
+                return@evaluateJavascript
+            }
+            if (token == null) {
+                handleStartupSign(NativeSignInClient.Result.LoginInvalid, revision, request)
+                return@evaluateJavascript
+            }
+            Thread {
+                val result = runCatching { NativeSignInClient.signIn(applicationContext, token) }
+                    .getOrDefault(NativeSignInClient.Result.InterfaceUnavailable)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    webView.evaluateJavascript(CommunityNotificationMonitor.READ_SESSION_TOKEN) { current ->
+                        if (!isDestroyed && CommunityNotificationMonitor.decodeToken(current) == token) {
+                            handleStartupSign(result, revision, request)
+                        } else autoSignInInFlight = false
+                    }
+                }
+            }.start()
+        }
     }
 
     private fun syncSignAuthToken() {
@@ -3736,10 +3809,10 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(if (screens == 0) FeedPreloadScript.PAUSE else FeedPreloadScript.start(screens), null)
     }
 
-    private fun injectHomeSliderFix() {
+    private fun injectHomeEnhancements() {
         if (selectedTab != TAB_HOME || !isRootUrl(webView.url)) return
         webView.evaluateJavascript(
-            WebInjectionScripts.homeSliderFix(),
+            WebInjectionScripts.homeSortMenu(AppAccentColor.hex(this)) + ";" + WebInjectionScripts.homeSliderFix(),
             null
         )
     }
@@ -3775,7 +3848,7 @@ class MainActivity : ComponentActivity() {
             homePullRefresh.cancelPull()
             updateNativeChrome(webView.url)
             if (tab == TAB_HOME) {
-                injectHomeSliderFix()
+                injectHomeEnhancements()
                 injectTabletThreadSplitInterceptor()
             } else {
                 removeTabletThreadSplitInterceptor()
@@ -3797,7 +3870,7 @@ class MainActivity : ComponentActivity() {
                 if (tab == TAB_MESSAGES) pendingMessageType?.let { clickMessageCategory(it, CLICK_RETRY_COUNT) }
                 if (tab == TAB_HOME) {
                     tabletParallelBrowser.resumeNotificationSplit()
-                    injectHomeSliderFix()
+                    injectHomeEnhancements()
                 }
                 if (tab == TAB_MINE) injectNativeSettingsShortcut()
                 syncFeedImagePreloader()

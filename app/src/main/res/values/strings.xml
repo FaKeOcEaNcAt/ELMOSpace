@@ -299,7 +299,7 @@
     <string name="splash_animation">App启动动画</string>
     <string name="about_title">关于</string>
     <string name="beta_label">Beta测试版</string>
-    <string name="version_display">V0.3.4 Build2612152023</string>
+    <string name="version_display">V0.3.5 Build2612210130</string>
     <string name="about_app_subtitle">非官方社区 WebView 客户端</string>
     <string name="about_software_section">软件说明</string>
     <string name="about_privacy_section">隐私与声明</string>
@@ -320,7 +320,9 @@
     <string name="version_history_summary">查看各版本新增功能与问题修复</string>
     <string name="current_version_changelog_section">当前版本更新日志</string>
     <item name="current_version_changelog_title" type="string">@string/version_display</item>
-    <item name="current_version_changelog_body" type="string">@string/changelog_v049_body</item>
+    <item name="current_version_changelog_body" type="string">@string/changelog_v050_body</item>
+    <string name="changelog_v050_body">• 通知管理新增「自动规划刷新间隔」。发帖、回帖或收到新回复后，社区消息会更频繁地刷新，互动减少后逐步放慢。\n• 首页各板块的排序菜单改在按钮附近展开，不再被底部菜单挡住。\n• 点击搜索页的「取消」会清空搜索内容并返回上一页。\n• 深色模式下，「我的」游戏数据卡片恢复原图亮度，文字改为白色。去掉头像外的方形底色，减弱个人信息和贴文卡片周围的光晕。\n• 修复深色模式下评论中的「回复」、AI 生成内容说明及部分弹窗按钮看不清的问题。</string>
+    <string name="changelog_v049_title">V0.3.4 Build2612152023</string>
     <string name="startup_update_check">启动时检查更新</string>
     <string name="startup_update_check_summary">打开 App 时自动检查 GitHub Release 是否有新版本</string>
     <string name="startup_update_check_frequency">启动时检查更新的频率</string>
@@ -376,6 +378,10 @@
     <string name="community_message_dedupe_help">只在消息列表中隐藏同一指挥官在同一时间发送的相同内容，不删除消息，不改变已读状态。关闭后会重新显示。</string>
     <string name="community_notifications_summary">总开关控制社区系统通知和应用内浮窗。登录后按设置的间隔检查新消息，首次检查不会提醒已有消息。</string>
     <string name="community_background_section">后台刷新</string>
+    <string name="community_plan">自动规划刷新间隔</string>
+    <string name="community_plan_help">发帖后每 3 分钟刷新，按账号收到的点赞、回复和关注调整为 3、10、60 或 180 分钟。发表评论或收到新回复会临时提频 1 小时，再次触发会续期。关闭单类提醒仍会统计该类互动，不发送已关闭的提醒。高频刷新可能增加耗电和流量，系统可能延后执行。</string>
+    <string name="community_plan_locked">已开启自动规划，如果需要手动设置刷新社区通知的频率，请先关闭“自动规划刷新间隔”</string>
+    <string name="community_plan_ok">知道了</string>
     <string name="community_background_enabled">后台刷新社区通知</string>
     <string name="community_background_summary">开启后可调整系统通知分类和后台刷新间隔。关闭后台刷新不影响单独开启的前台刷新。省电策略或网络状况可能延后后台刷新。</string>
     <string name="community_background_interval">后台刷新间隔</string>

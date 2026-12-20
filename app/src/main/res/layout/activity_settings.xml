@@ -352,6 +352,11 @@
                         <Switch android:id="@+id/communityBackgroundSwitch" style="@style/SettingsSwitch" />
                     </LinearLayout>
                     <View style="@style/SettingsDivider" />
+                    <LinearLayout android:id="@+id/communityPlanRow" style="@style/SettingsRow">
+                        <TextView style="@style/SettingsRowTitle" android:text="@string/community_plan" />
+                        <Switch android:id="@+id/communityPlanSwitch" style="@style/SettingsSwitch" />
+                    </LinearLayout>
+                    <View style="@style/SettingsDivider" />
                     <LinearLayout android:id="@+id/communityBackgroundIntervalRow" style="@style/SettingsRow">
                         <TextView style="@style/SettingsRowTitle" android:text="@string/community_background_interval" />
                         <TextView

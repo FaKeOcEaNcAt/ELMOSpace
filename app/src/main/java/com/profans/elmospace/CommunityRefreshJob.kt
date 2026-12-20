@@ -60,7 +60,7 @@ class CommunityRefreshJob : JobService() {
 
         private fun schedule(context: Context) {
             if (!canRun(context)) return
-            val delay = TimeUnit.MINUTES.toMillis(AppPreferences.getCommunityRefreshMinutes(context).toLong())
+            val delay = TimeUnit.MINUTES.toMillis(CommunityPlan.interval(context).toLong())
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, CommunityRefreshJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setMinimumLatency(delay)

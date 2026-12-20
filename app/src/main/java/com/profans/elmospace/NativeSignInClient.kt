@@ -28,8 +28,10 @@ object NativeSignInClient {
                 (before.limited?.claimable != true || limited?.signed == true)
     }
 
-    fun signIn(context: Context): Result {
-        val token = AppPreferences.getSignAuthToken(context)
+    // Both callers run on worker threads. Re-read status after acquiring the lock.
+    @Synchronized
+    fun signIn(context: Context, session: String? = null): Result {
+        val token = session ?: AppPreferences.getSignAuthToken(context)
         if (token.isBlank()) return Result.LoginInvalid
 
         val status = runCatching {

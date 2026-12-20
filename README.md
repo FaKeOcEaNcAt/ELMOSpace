@@ -4,12 +4,12 @@
 
 艾莫空间是一个面向 `gf2-bbs.exiliumgf.com` 移动端网页的非官方 Android WebView 客户端，用于改善移动端浏览体验。项目目前仍处于测试阶段，功能、界面和兼容性都可能继续调整。
 
-当前版本：`V0.3.4-Build2612152023`
+当前版本：`V0.3.5-Build2612210130`
 
 最新版本下载：
 
-- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.4)
-- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.4/ElmoSpace-Beta-V0.3.4-Build2612152023.apk)
+- [直达最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.5)
+- [直接下载当前版本 APK](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.5/ElmoSpace-Beta-V0.3.5-Build2612210130.apk)
 - [查看全部 Releases](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases)
 
 ## 项目状态
@@ -25,14 +25,14 @@
 
 推荐下载位置：
 
-1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.4)。
+1. 打开 [最新 Beta 测试版 Release](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/tag/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.5)。
 2. 在页面下方找到 `Assets`。
 3. 下载其中的 `.apk` 安装包。
 4. 在 Android 手机上安装该 APK。
 
 当前版本也可以直接下载：
 
-[ElmoSpace-Beta-V0.3.4-Build2612152023.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.4/ElmoSpace-Beta-V0.3.4-Build2612152023.apk)
+[ElmoSpace-Beta-V0.3.5-Build2612210130.apk](https://github.com/FaKeOcEaNcAt/ELMOSpace/releases/download/Beta%E6%B5%8B%E8%AF%95%E7%89%88V0.3.5/ElmoSpace-Beta-V0.3.5-Build2612210130.apk)
 
 如果你没有使用过 GitHub，可以按下面的方式找：
 
@@ -58,13 +58,13 @@
 
 ## 当前测试版更新重点
 
-`V0.3.4-Build2612152023` 主要包含以下调整：
+`V0.3.5-Build2612210130` 主要包含以下调整：
 
-- 适配新版社区，修复底部出现两排菜单、点击菜单无法切换页面的问题。
-- 修复从「我的」进入活动中心、积分中心或从官方设置返回后，页面与菜单选中项不一致的问题。
-- 打开「自动兑换资源」时会同步最新商品。新增每年和周期内限购支持，新商品默认不勾选。
-- 完善每日签到、福利兑换、积分明细、积分中心和升级规则的深色模式，调整展示战绩、活动中心和首页置顶标签的配色。
-- 修复深色模式下发布和回复时表情面板过亮的问题，同时调整文字格式和投票、折叠选单的配色。
+- 通知管理新增「自动规划刷新间隔」。发帖、回帖或收到新回复后，社区消息会更频繁地刷新，互动减少后逐步放慢。
+- 首页各板块的排序菜单改在按钮附近展开，不再被底部菜单挡住。
+- 点击搜索页的「取消」会清空搜索内容并返回上一页。
+- 深色模式下，「我的」游戏数据卡片恢复原图亮度，文字改为白色。去掉头像外的方形底色，减弱个人信息和贴文卡片周围的光晕。
+- 修复深色模式下评论中的「回复」、AI 生成内容说明及部分弹窗按钮看不清的问题。
 
 ## 隐私说明
 

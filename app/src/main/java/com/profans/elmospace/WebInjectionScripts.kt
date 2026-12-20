@@ -640,6 +640,41 @@ object WebInjectionScripts {
         """.trimIndent()
 
     // 活动中心等网页操作只更新 Vue 的 nav_now，不产生 URL 回调。
+    fun watchCommunityWrites(enabled: Boolean) = """
+        (() => {
+            if (location.origin !== '${WebConstants.SITE_ORIGIN}') return;
+            window.__elmoPlanActive = $enabled;
+            if (!$enabled || window.__elmoPlanInstalled) return;
+            window.__elmoPlanInstalled = true;
+            const open = XMLHttpRequest.prototype.open;
+            const pending = new WeakMap();
+            function observe(method, url) {
+                pending.delete(this);
+                if (!window.__elmoPlanActive || String(method).toUpperCase() !== 'POST') return;
+                const target = new URL(url, location.href);
+                const topic = target.pathname === '/community/topic/publish';
+                if (target.origin !== '${WebConstants.API_ORIGIN}' ||
+                    (!topic && target.pathname !== '/community/comment/reply') ||
+                    (topic && !/^\/m\/release\/?$/.test(location.pathname))) return;
+                const marker = {};
+                pending.set(this, marker);
+                this.addEventListener('load', function() {
+                    if (pending.get(this) !== marker || !window.__elmoPlanActive || this.status !== 200 ||
+                        this.responseURL !== target.href) return;
+                    try {
+                        const body = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
+                        if (String(body.Code) === '0') window['${WebConstants.JS_BRIDGE_NAME}']?.communityWriteSucceeded(topic);
+                    } catch (_) {}
+                }, {once:true});
+            }
+            XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+                const result = open.call(this, method, url, ...rest);
+                try { observe.call(this, method, url); } catch (_) {}
+                return result;
+            };
+        })();
+    """.trimIndent()
+
     fun observeRootNav() = """
         (function() {
             window.__elmoStopRootNav?.();
@@ -688,6 +723,24 @@ object WebInjectionScripts {
     fun removeHideWebNavCss(): String =
         "(function(){window.__elmoStopRootNav?.();document.getElementById('android-hide-web-nav-style')?.remove();})();"
 
+    fun searchCancelBack(): String =
+        """
+        (function() {
+            if (window.__elmoSearchCancelBack) return;
+            window.__elmoSearchCancelBack = true;
+            // Bubble after the official onCancel has cleared its cached search state.
+            document.addEventListener('click', function(event) {
+                if (!/^\/m\/search\/?$/.test(location.pathname)) return;
+                const cancel = event.target.closest('.searc_box > span');
+                if (!cancel || cancel.textContent.trim() !== '取消') return;
+                const back = cancel.closest('.content')?.querySelector(':scope > .head .return');
+                if (!back) return;
+                cancel.parentElement.querySelector('input')?.blur();
+                back.click();
+            });
+        })();
+        """.trimIndent()
+
     fun animatePageBack(): String =
         """
         (function() {
@@ -721,6 +774,85 @@ object WebInjectionScripts {
                 }
                 event.preventDefault();
                 event.stopImmediatePropagation();
+            }, true);
+        })();
+        """.trimIndent()
+
+    fun homeSortMenu(accent: String): String =
+        """
+        (function() {
+            document.documentElement.style.setProperty('--elmo-sort-accent', ${JSONObject.quote(accent)});
+            if (window.__elmoHomeSort) return;
+            window.__elmoHomeSort = true;
+            const style = document.createElement('style');
+            style.textContent = `
+                .van-popup[data-elmo-sort] {
+                    position: fixed !important;
+                    inset: var(--sort-y) auto auto var(--sort-x) !important;
+                    width: min(152px, 90vw) !important;
+                    height: auto !important;
+                    max-height: var(--sort-space) !important;
+                    overflow-y: auto !important;
+                    border-radius: 14px !important;
+                    box-shadow: 0 4px 18px rgba(0,0,0,.28) !important;
+                    transform: none !important;
+                    transition: none !important;
+                }
+                .van-popup[data-elmo-sort] > button {
+                    height: 44px !important;
+                    line-height: 44px !important;
+                    font-size: 15px !important;
+                    padding: 0 !important;
+                    margin: 0 !important;
+                }
+                .van-popup[data-elmo-sort] > button[aria-current="true"] .van-action-sheet__name {
+                    color: var(--elmo-sort-accent) !important;
+                    -webkit-text-fill-color: currentColor !important;
+                    font-weight: 600;
+                }
+                .van-popup[data-elmo-sort] > .van-action-sheet__cancel {
+                    border-top: 1px solid rgba(128,128,128,.25) !important;
+                }
+                .van-popup[data-elmo-sort] > .van-action-sheet__cancel::before { display: none !important; }
+            `;
+            document.head.appendChild(style);
+
+            function place(anchor, menu) {
+                if (!anchor.getClientRects().length || !menu.getClientRects().length) return;
+                const rect = anchor.getBoundingClientRect();
+                const gap = 8;
+                const above = rect.top - 2 * gap;
+                const below = innerHeight - rect.bottom - 112 - gap;
+                const up = below < menu.scrollHeight && above > below;
+                const space = Math.max(44, up ? above : below);
+                const x = Math.max(gap, Math.min(innerWidth - gap, rect.right) - menu.offsetWidth);
+                const y = up ? rect.top - gap - Math.min(space, menu.scrollHeight) : rect.bottom + gap;
+                menu.style.setProperty('--sort-space', space + 'px');
+                menu.style.setProperty('--sort-x', x + 'px');
+                menu.style.setProperty('--sort-y', y + 'px');
+            }
+            window.addEventListener('resize', function() {
+                const menu = document.querySelector('.van-popup[data-elmo-sort]');
+                const anchor = document.querySelector('.conditions1 .conditons_right');
+                if (anchor && menu) place(anchor, menu);
+            });
+            // Let Vue open its own action sheet; keep its overlay, actions and pagination intact.
+            document.addEventListener('click', function(event) {
+                const trigger = event.target.closest('.conditions1 .conditons_right');
+                if (!trigger || !/^\/m\/?$/.test(location.pathname)) return;
+                requestAnimationFrame(function() {
+                    if (!trigger.isConnected) return;
+                    const current = trigger.textContent.trim();
+                    for (const popup of document.querySelectorAll('.van-popup--bottom')) {
+                        if (!popup.getClientRects().length) continue;
+                        const items = popup.querySelectorAll(':scope > button.van-action-sheet__item');
+                        if (!Array.from(items).some(item => item.textContent.trim() === current)) continue;
+                        popup.setAttribute('data-elmo-sort', '');
+                        items.forEach(item => item.setAttribute('aria-current', String(item.textContent.trim() === current)));
+                        place(trigger, popup);
+                        break;
+                    }
+                });
             }, true);
         })();
         """.trimIndent()

@@ -30,20 +30,10 @@ internal object WebDarkThemeStyles {
     """
 
     const val MY_GAME_CARD = """
-        .home_main .content > .my_card {
-            background-color: #322817 !important;
-            background-blend-mode: multiply !important;
-            box-shadow: inset 0 0 0 1px #6a5030, inset 0 -16px 28px #17130d80 !important;
-            color: #f2e6d2 !important;
-        }
-        .home_main .content > .my_card .my_card_t > div > p:first-child {
-            color: #f2e6d2 !important;
-        }
-        .home_main .content > .my_card :is(.my_card_t > div > p:last-child, .my_card_b > div > p:first-child) {
-            color: #d4b276 !important;
-        }
-        .home_main .content > .my_card .my_card_b > div > p:last-child {
-            color: #b9ac98 !important;
+        .home_main .content > .my_card,
+        .home_main .content > .my_card :is(div, p, span) {
+            color: #fff !important;
+            -webkit-text-fill-color: currentColor !important;
         }
     """
 
@@ -301,6 +291,12 @@ internal object WebDarkThemeStyles {
     """
 
     const val PROFILE_AND_PLAYING = """
+        .content .top .mine_box {
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+        }
+        .content .top .mine_box .avatar_box {
+            background-color: transparent !important;
+        }
         .content .profile-shortcuts > :is(a, button),
         .van-popup.playing-dialog {
             background: var(--elmo-web-surface) !important;
@@ -351,6 +347,21 @@ internal object WebDarkThemeStyles {
     """
 
     const val THREAD_CONTENT_SURFACE = """
+        .content .card_item:not(.all-replies-popup .card_item) {
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+        }
+
+        /* Vant can mount the help popover outside the post card. */
+        body p.ai-content-tip,
+        .van-popover:has(.ai-content-tip) .van-popover__content {
+            background: var(--elmo-web-placeholder) !important;
+            color: var(--elmo-web-text) !important;
+            -webkit-text-fill-color: currentColor !important;
+            border-color: var(--elmo-web-divider) !important;
+        }
+        .van-popover:has(.ai-content-tip) .van-popover__arrow {
+            color: var(--elmo-web-placeholder) !important;
+        }
         :is(#scroll-area, .scroll-area) :is(.card_m1, .card_con, .comment_reply_box, .card_con_reply) {
             background-color: var(--elmo-web-surface) !important;
         }

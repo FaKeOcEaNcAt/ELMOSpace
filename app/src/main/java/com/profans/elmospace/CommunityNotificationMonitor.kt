@@ -125,6 +125,7 @@ class CommunityNotificationMonitor(
                 tracker.getString(KEY_SESSION, null) == accountKey &&
                 foregroundEnabled()
             ) {
+                CommunityPlan.observe(context, token, batches)
                 publish(batches, foreground = true)
             }
             finish()
@@ -145,6 +146,7 @@ class CommunityNotificationMonitor(
                     val canContinue = sessionStillValid && allowed()
                     if (canContinue && manager.areNotificationsEnabled()) {
                         prepareSession(token)
+                        CommunityPlan.observe(context, token, batches)
                         publish(batches)
                     }
                     complete(canContinue)
@@ -153,10 +155,26 @@ class CommunityNotificationMonitor(
         }
     }
 
-    private fun fetchBatches(types: List<CommunityMessageType>, token: String) =
-        types.mapNotNull { type ->
-            runCatching { type to fetchMessages(type, token) }.getOrNull()
+    private fun fetchBatches(types: List<CommunityMessageType>, token: String): List<Pair<CommunityMessageType, List<CommunityMessage>>> {
+        val adaptive = CommunityPlan.active(context)
+        val requested = if (adaptive) types + CommunityMessageType.entries.filter { it != CommunityMessageType.NOTICE } else types
+        return requested.distinct().mapNotNull { type ->
+            runCatching {
+                val rows = fetchMessages(type, token, 1).toMutableList()
+                if (adaptive && type != CommunityMessageType.NOTICE && rows.size == PAGE_SIZE) {
+                    val seen = CommunityPlan.previousIds(context, token, type)
+                    for (page in 2..5) {
+                        if (seen.isEmpty() || rows.any { it.id in seen }) break
+                        val more = runCatching { fetchMessages(type, token, page) }.getOrNull() ?: break
+                        if (more.firstOrNull()?.id == rows.first().id) break
+                        rows.addAll(more)
+                        if (more.size < PAGE_SIZE) break
+                    }
+                }
+                type to rows
+            }.getOrNull()
         }
+    }
 
     private fun prepareSession(token: String): String {
         val key = tokenFingerprint(token)
@@ -231,8 +249,8 @@ class CommunityNotificationMonitor(
         runCatching { manager.notify(type.notificationId, notification) }
     }
 
-    private fun fetchMessages(type: CommunityMessageType, token: String): List<CommunityMessage> {
-        val url = "${WebConstants.COMMUNITY_MESSAGES_URL}?type=${type.apiId}&page_num=1&page_size=$PAGE_SIZE"
+    private fun fetchMessages(type: CommunityMessageType, token: String, page: Int): List<CommunityMessage> {
+        val url = "${WebConstants.COMMUNITY_MESSAGES_URL}?type=${type.apiId}&page_num=$page&page_size=$PAGE_SIZE"
         val connection = AppNetworkProxy.openHttpConnection(context, url).apply {
             requestMethod = "GET"
             instanceFollowRedirects = false
@@ -277,12 +295,12 @@ class CommunityNotificationMonitor(
 
     companion object {
         const val ACTION_OPEN_MESSAGES = "com.profans.elmospace.action.OPEN_COMMUNITY_MESSAGES"
-        private const val TRACKER_PREFS = "community_notification_history"
-        private const val KEY_SESSION = "session_fingerprint"
+        internal const val TRACKER_PREFS = "community_notification_history"
+        internal const val KEY_SESSION = "session_fingerprint"
         private const val TIMEOUT_MS = 5_000
         private const val PAGE_SIZE = 20
         private const val MAX_RESPONSE_CHARS = 256_000
-        private val READ_SESSION_TOKEN = """
+        internal val READ_SESSION_TOKEN = """
             (function() {
                 if (location.origin !== '${WebConstants.SITE_ORIGIN}') return null;
                 return { token: localStorage.getItem('key') || '' };
@@ -319,11 +337,11 @@ class CommunityNotificationMonitor(
             CommunityMessageType.entries.forEach { manager.cancel(it.notificationId) }
         }
 
-        private fun decodeToken(value: String?): String? =
+        internal fun decodeToken(value: String?): String? =
             runCatching { JSONObject(value.orEmpty()).optString("token") }.getOrNull()
                 ?.takeIf { it.isNotBlank() && it.length <= 8192 && it.none(Char::isISOControl) }
 
-        private fun tokenFingerprint(token: String): String =
+        internal fun tokenFingerprint(token: String): String =
             android.util.Base64.encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)),
                 android.util.Base64.NO_WRAP

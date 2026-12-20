@@ -781,6 +781,7 @@ class SettingsActivity : ComponentActivity() {
         help(R.id.communityFollowRow, R.string.community_follow_option_help)
         help(R.id.communityNoticeRow, R.string.community_notice_option_help)
         help(R.id.communityBackgroundRow, R.string.community_background_summary)
+        help(R.id.communityPlanRow, R.string.community_plan_help)
         help(R.id.communityBackgroundIntervalRow, R.string.community_interval_option_help)
         help(R.id.communityForegroundRow, R.string.community_foreground_help)
         help(R.id.communityForegroundIntervalRow, R.string.community_foreground_interval_help)
@@ -2226,6 +2227,9 @@ class SettingsActivity : ComponentActivity() {
         val background = findViewById<Switch>(R.id.communityBackgroundSwitch)
         val backgroundRow = findViewById<View>(R.id.communityBackgroundRow)
         val intervalRow = findViewById<View>(R.id.communityBackgroundIntervalRow)
+        val planRow = findViewById<View>(R.id.communityPlanRow)
+        val plan = findViewById<Switch>(R.id.communityPlanSwitch)
+        plan.isChecked = CommunityPlan.enabled(this)
         val categoryControls = mutableListOf<View>()
         val foreground = findViewById<Switch>(R.id.communityForegroundSwitch)
         val foregroundRow = findViewById<View>(R.id.communityForegroundRow)
@@ -2245,7 +2249,10 @@ class SettingsActivity : ComponentActivity() {
             background.isEnabled = master.isChecked
             val enabled = master.isChecked && background.isChecked
             intervalRow.isEnabled = enabled
-            intervalRow.alpha = if (enabled) 1f else 0.45f
+            plan.isEnabled = enabled
+            planRow.isEnabled = enabled
+            planRow.alpha = if (enabled) 1f else 0.45f
+            intervalRow.alpha = if (enabled && !plan.isChecked) 1f else 0.45f
             categoryControls.forEach { control ->
                 control.isEnabled = enabled
                 if (control !is Switch) control.alpha = if (enabled) 1f else 0.45f
@@ -2331,11 +2338,24 @@ class SettingsActivity : ComponentActivity() {
         updateControls()
         val intervalValue = findViewById<TextView>(R.id.communityBackgroundIntervalValue)
         fun updateIntervalValue() {
-            val minutes = AppPreferences.getCommunityRefreshMinutes(this)
+            val minutes = CommunityPlan.interval(this)
             intervalValue.text = communityIntervalLabel(minutes)
+        }
+        planRow.setOnClickListener { plan.toggle() }
+        plan.setOnCheckedChangeListener { _, checked ->
+            CommunityPlan.enable(this, checked)
+            updateControls()
+            updateIntervalValue()
+            CommunityRefreshJob.reconfigure(this)
         }
         updateIntervalValue()
         intervalRow.setOnClickListener {
+            if (plan.isChecked) {
+                tintDialogButtons(AlertDialog.Builder(this)
+                    .setMessage(R.string.community_plan_locked)
+                    .setPositiveButton(R.string.community_plan_ok, null).show())
+                return@setOnClickListener
+            }
             showCommunityIntervalDialog {
                 updateIntervalValue()
                 CommunityRefreshJob.reconfigure(this)
